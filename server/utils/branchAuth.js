@@ -19,25 +19,41 @@ export function isValidBranchEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizeBranchEmail(email));
 }
 
+function localPartOf(email) {
+  return normalizeBranchEmail(String(email || "").split("@")[0] || "");
+}
+
+function findActiveBranchByLocalPart(db, localPart) {
+  if (!localPart || localPart.includes("@")) return null;
+
+  const defaultEmail = `${localPart}@${DEFAULT_BRANCH_EMAIL_DOMAIN}`;
+  const byDefaultDomain =
+    db
+      .prepare("SELECT * FROM branches WHERE LOWER(TRIM(email)) = ? AND active = 1")
+      .get(defaultEmail) ||
+    db.prepare("SELECT * FROM branches WHERE email = ? AND active = 1").get(defaultEmail);
+  if (byDefaultDomain) return byDefaultDomain;
+
+  const rows = db
+    .prepare("SELECT * FROM branches WHERE active = 1 AND (LOWER(TRIM(email)) = ? OR LOWER(TRIM(email)) LIKE ?)")
+    .all(localPart, `${localPart}@%`);
+  const matches = rows.filter((row) => localPartOf(row.email) === localPart);
+  return matches.length === 1 ? matches[0] : null;
+}
+
 export function findActiveBranchByLogin(db, login) {
   const normalized = normalizeBranchEmail(login);
   if (!normalized) return null;
 
   if (normalized.includes("@")) {
-    return db.prepare("SELECT * FROM branches WHERE email = ? AND active = 1").get(normalized) || null;
+    const exact =
+      db.prepare("SELECT * FROM branches WHERE LOWER(TRIM(email)) = ? AND active = 1").get(normalized) ||
+      db.prepare("SELECT * FROM branches WHERE email = ? AND active = 1").get(normalized);
+    if (exact) return exact;
+    return findActiveBranchByLocalPart(db, localPartOf(normalized));
   }
 
-  const defaultEmail = `${normalized}@${DEFAULT_BRANCH_EMAIL_DOMAIN}`;
-  const byDefaultDomain = db
-    .prepare("SELECT * FROM branches WHERE email = ? AND active = 1")
-    .get(defaultEmail);
-  if (byDefaultDomain) return byDefaultDomain;
-
-  const rows = db
-    .prepare("SELECT * FROM branches WHERE active = 1 AND (email = ? OR email LIKE ?)")
-    .all(normalized, `${normalized}@%`);
-  const matches = rows.filter((row) => String(row.email || "").split("@")[0] === normalized);
-  return matches.length === 1 ? matches[0] : null;
+  return findActiveBranchByLocalPart(db, normalized);
 }
 
 export function getNextBranchNumber(db, firmId) {
