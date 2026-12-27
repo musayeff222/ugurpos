@@ -14,7 +14,8 @@ export function logActivity(db, entry) {
   if (!firmId || !type || !title) return null;
 
   const id = uid("act");
-  const createdAt = new Date().toISOString();
+  const now = new Date().toISOString();
+  const createdAt = db.dialect === "mysql" ? now.slice(0, 19).replace("T", " ") : now;
   db.prepare(
     `INSERT INTO activity_logs (id, firm_id, branch_id, branch_name, type, title, detail, ref_id, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -34,7 +35,7 @@ export function listActivityLogs(db, firmId, { limit = 50, after = null } = {}) 
          ORDER BY created_at ASC
          LIMIT ?`
       )
-      .all(firmId, after, safeLimit);
+      .all(firmId, db.dialect === "mysql" && /^\d{4}-\d{2}-\d{2}T/.test(after) ? after.slice(0, 19).replace("T", " ") : after, safeLimit);
   }
 
   return db

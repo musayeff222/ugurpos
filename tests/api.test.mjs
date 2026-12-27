@@ -41,7 +41,7 @@ before(async () => {
   await new Promise(resolve => server.once("listening", resolve));
   base = "http://127.0.0.1:" + server.address().port + "/api";
   const login = await request("/auth/login", {body:{email:"admin@ugurpos.az",password}});
-  assert.equal(login.status, 200);
+  assert.equal(login.status, 200, JSON.stringify(login.data));
   admin = login.data.token;
   branch = login.data.user.branchId;
   db.prepare("INSERT INTO staff (id, name, login, password_hash, role, active, can_cash_expense, branch_id) VALUES (?,?,?,?,?,1,0,?)").run("test-staff", "Tester", "tester", bcrypt.hashSync(password, 4), "Kasiyer", branch);
@@ -259,4 +259,10 @@ test("employee account can enter own panel but is blocked immediately by admin",
   assert.equal((await request("/admin/accounting",{token})).status,403);
   assert.equal((await request("/admin/eleman/people/"+person.data.id+"/block",{token:admin,body:{}})).status,200);
   assert.equal((await request("/eleman/overview",{token})).status,401);
+});
+
+test("franchise application writes a database-compatible timestamp", async () => {
+  const res=await request("/public/franchise-apply",{body:{name:"Test applicant",phone:"000000000",city:"Test city",budget:"40-60"}});
+  assert.equal(res.status,200,JSON.stringify(res.data));
+  assert.ok(db.prepare("SELECT created_at FROM franchise_applications WHERE id=?").get(res.data.id)?.created_at);
 });

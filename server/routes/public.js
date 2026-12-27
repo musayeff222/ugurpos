@@ -333,7 +333,8 @@ router.post("/franchise-apply", (req, res) => {
   const firmRow = getDefaultFirmSettings(db);
   const firmId = firmRow?.firm_id || "firm";
   const id = uid("fr");
-  const createdAt = new Date().toISOString();
+  const now = new Date().toISOString();
+  const createdAt = db.dialect === "mysql" ? now.slice(0, 19).replace("T", " ") : now;
 
   db.prepare(
     `INSERT INTO franchise_applications (id, firm_id, name, phone, city, budget, experience, note, created_at)
