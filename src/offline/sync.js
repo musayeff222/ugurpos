@@ -1,16 +1,16 @@
 import { sendQueuedOperation } from "../api/client";
-import { getQueue, removeQueueItem, updateQueueItem } from "./queue";
+import { getQueue, getQueueCount, removeQueueItem, updateQueueItem } from "./queue";
 import { isAppOnline, isNetworkError } from "./network";
 
 let running = false;
 
-export async function flushSyncQueue() {
-  if (running) return { flushed: 0, remaining: getQueue().length };
+export async function flushSyncQueue(branchId) {
+  if (running || !branchId) return { flushed: 0, remaining: getQueueCount(branchId) };
   running = true;
   let flushed = 0;
 
   try {
-    const items = getQueue();
+    const items = getQueue().filter(item => item.branchId === branchId);
     for (const item of items) {
       try {
         const paths = { sale: "/sales", "cash-withdrawal": "/cash-withdrawals", expense: "/expense", "staff-shift-open": "/staff/shifts/open", "staff-shift-close": "/staff/shifts/close" };
@@ -33,13 +33,13 @@ export async function flushSyncQueue() {
     running = false;
   }
 
-  return { flushed, remaining: getQueue().length };
+  return { flushed, remaining: getQueueCount(branchId) };
 }
 
-export function startSyncLoop(onChange) {
+export function startSyncLoop(branchId, onChange) {
   const tick = async () => {
     if (!isAppOnline()) return;
-    const result = await flushSyncQueue();
+    const result = await flushSyncQueue(branchId);
     onChange?.(result);
   };
 

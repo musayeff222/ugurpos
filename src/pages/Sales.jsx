@@ -124,7 +124,7 @@ export default function Sales() {
     [state.staff, user?.staffId]
   );
   const showCashExpense =
-    !isStaffUser || isCashier || !!(staffRecord?.canCashExpense ?? canCashExpense);
+    !isStaffUser || !!(staffRecord?.canCashExpense ?? canCashExpense);
   const cashierName = activeStaffName || user?.staffName || "Kasiyer";
   const shiftStartedAt = user?.shiftStartedAt || new Date().toISOString().slice(0, 10);
   const shiftSales = useMemo(

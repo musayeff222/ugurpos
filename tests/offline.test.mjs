@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { enqueueItem,getQueue,mergeQueueIntoState } from "../src/offline/queue.js";
+import { enqueueItem,getQueue,getQueueCount,mergeQueueIntoState } from "../src/offline/queue.js";
 import { offlineGet,offlineSet } from "../src/offline/storage.js";
 const data=new Map();
 globalThis.localStorage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
@@ -12,6 +12,9 @@ test("offline queue never merges another branch's sales and rejects unscoped wri
   enqueueItem({id:"s2",branchId:"b",type:"sale",local:{...sale,id:"s2",clientSaleId:"s2"}});
   const state={sales:[],products:[{id:"p",stock:5}]};
   assert.equal(getQueue().length,2);
+  assert.equal(getQueueCount("a"),1);
+  assert.equal(getQueueCount("b"),1);
+  assert.equal(getQueueCount(null),0);
   assert.equal(mergeQueueIntoState(state,"a").products[0].stock,3);
   assert.equal(mergeQueueIntoState(state,"a").sales.length,1);
   assert.deepEqual(mergeQueueIntoState(state,"c"),state);

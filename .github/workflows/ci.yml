@@ -44,4 +44,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Pin the disposable database server public key
+        run: |
+          docker exec "${{ job.services.mysql.id }}" cat /var/lib/mysql/public_key.pem > "$RUNNER_TEMP/mysql-public.pem"
+          echo "MYSQL_SERVER_PUBLIC_KEY_FILE=$RUNNER_TEMP/mysql-public.pem" >> "$GITHUB_ENV"
       - run: npm test

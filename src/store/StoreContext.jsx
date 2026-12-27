@@ -19,7 +19,7 @@ function applyState(branchId, data) {
 }
 
 export function StoreProvider({ children }) {
-  const { isAuthenticated, activeBranchId, activeStaffName, activeStaffId } = useAuth();
+  const { isAuthenticated, activeBranchId, activeStaffName, activeStaffId, canCashExpense } = useAuth();
   const { lastSyncAt } = useOffline();
   const [state, setState] = useState(createDefaultState);
   const [loading, setLoading] = useState(false);
@@ -204,6 +204,7 @@ export function StoreProvider({ children }) {
       },
 
       addExpense: async (entry) => {
+        if (!canCashExpense || state.staff?.find(row => row.id === activeStaffId)?.canCashExpense === false) throw new Error("Kassadan xərc icazəsi yoxdur");
         const clientId = entry.clientId || newClientId("exp");
         const body = { ...entry, clientId, staffId: activeStaffId };
         try {
@@ -222,6 +223,7 @@ export function StoreProvider({ children }) {
       },
 
       addCashWithdrawal: async (payload) => {
+        if (!canCashExpense || state.staff?.find(row => row.id === activeStaffId)?.canCashExpense === false) throw new Error("Kassadan xərc icazəsi yoxdur");
         const clientId = payload.clientId || newClientId("cw");
         const createdAt = payload.createdAt || new Date().toISOString();
         const body = {
@@ -337,7 +339,7 @@ export function StoreProvider({ children }) {
         return refresh();
       },
     }),
-    [state, loading, error, activeBranchId, activeStaffId, activeStaffName]
+    [state, loading, error, activeBranchId, activeStaffId, activeStaffName, canCashExpense]
   );
 
   return <StoreContext.Provider value={apiActions}>{children}</StoreContext.Provider>;

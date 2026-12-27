@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { AsyncLocalStorage } from "node:async_hooks";
 import mysql from "mysql2";
 import deasync from "deasync";
@@ -105,6 +106,7 @@ export function createMysqlDb(config) {
     charset: "utf8mb4_unicode_ci",
     dateStrings: true,
     enableKeepAlive: true,
+    ...(process.env.MYSQL_SERVER_PUBLIC_KEY_FILE ? {serverPublicKey: readFileSync(process.env.MYSQL_SERVER_PUBLIC_KEY_FILE, "utf8")} : {}),
     ...(config.socketPath ? { socketPath: config.socketPath } : {}),
   });
 

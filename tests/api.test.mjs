@@ -14,6 +14,7 @@ async function configureMysqlTest() {
   const cfg = {host:"127.0.0.1",port:3306,user:"ugurpos_ci",password:process.env.UGURPOS_CI_DB_PASSWORD,database:"ugurpos_ci"};
   if (!cfg.password) throw new Error("UGURPOS_CI_DB_PASSWORD required");
   const {default:mysql} = await import("mysql2/promise");
+  if (process.env.MYSQL_SERVER_PUBLIC_KEY_FILE) cfg.serverPublicKey = await fs.readFile(process.env.MYSQL_SERVER_PUBLIC_KEY_FILE, "utf8");
   const conn = await mysql.createConnection(cfg);
   try {
     const [rows] = await conn.execute("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = ?",[cfg.database]);

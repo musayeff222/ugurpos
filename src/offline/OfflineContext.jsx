@@ -1,3 +1,4 @@
+import { useAuth } from "../context/AuthContext";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { startNetworkMonitor, subscribeOnline } from "./network";
 import { getQueueCount, subscribeQueue } from "./queue";
@@ -6,16 +7,17 @@ import { startSyncLoop } from "./sync";
 const OfflineContext = createContext(null);
 
 export function OfflineProvider({ children }) {
+  const { activeBranchId } = useAuth();
   const [isOnline, setIsOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
-  const [pendingCount, setPendingCount] = useState(() => (typeof localStorage === "undefined" ? 0 : getQueueCount()));
+  const [pendingCount, setPendingCount] = useState(() => (typeof localStorage === "undefined" ? 0 : getQueueCount(activeBranchId)));
   const [syncing, setSyncing] = useState(false);
   const [lastSyncAt, setLastSyncAt] = useState(null);
 
   useEffect(() => {
     const stopNet = startNetworkMonitor();
     const unsubOnline = subscribeOnline(setIsOnline);
-    const unsubQueue = subscribeQueue((list) => setPendingCount(list.length));
-    const stopSync = startSyncLoop((result) => {
+    const unsubQueue = subscribeQueue((list) => setPendingCount(list.filter(row => activeBranchId && row.branchId === activeBranchId).length));
+    const stopSync = startSyncLoop(activeBranchId, (result) => {
       setSyncing(false);
       if (result?.flushed > 0) setLastSyncAt(new Date().toISOString());
     });
@@ -26,7 +28,7 @@ export function OfflineProvider({ children }) {
       unsubQueue();
       stopSync();
     };
-  }, []);
+  }, [activeBranchId]);
 
   useEffect(() => {
     if (isOnline && pendingCount > 0) setSyncing(true);

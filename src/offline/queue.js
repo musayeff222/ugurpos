@@ -34,8 +34,8 @@ export function getQueue() {
   return read();
 }
 
-export function getQueueCount() {
-  return read().length;
+export function getQueueCount(branchId) {
+  return read().filter(row => branchId && row.branchId === branchId).length;
 }
 
 export function enqueueItem(item) {
