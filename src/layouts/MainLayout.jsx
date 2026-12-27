@@ -9,7 +9,6 @@ import Topbar from "../components/Topbar";
 import MobileMenu from "../components/MobileMenu";
 import ImpersonationBanner from "../components/ImpersonationBanner";
 import useIsDesktop from "../hooks/useIsDesktop";
-import { isElemanAccount, isProductionAccount } from "../utils/authRedirect";
 import "../styles/layout.css";
 import "../styles/mobile-menu.css";
 
@@ -33,20 +32,15 @@ export default function MainLayout() {
   }, [location.pathname]);
 
   if (!isAuthenticated) {
-    return <Navigate to={sessionStorage.getItem("ugurpos_login_path") || "/login/sube"} replace state={{ from: location }} />;
+    const path = sessionStorage.getItem("ugurpos_login_path");
+    const login = ["/login/sube", "/login/kasiyer", "/login/persenol", "/login/admin"].includes(path) ? path : "/login/sube";
+    return <Navigate to={login} replace state={{ from: location }} />;
   }
 
   if (isAdmin && !isBranchUser && !isImpersonating && isOnline) {
     return <Navigate to="/admin" replace />;
   }
 
-  if (isElemanAccount(user)) {
-    return <Navigate to="/eleman" replace />;
-  }
-
-  if (isProductionAccount(user)) {
-    return <Navigate to="/istehsalat" replace />;
-  }
 
   if (!isOnline && !isOfflineAllowedPath(location.pathname)) {
     return <Navigate to="/sales" replace />;

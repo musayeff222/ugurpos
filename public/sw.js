@@ -1,5 +1,5 @@
-const SHELL_CACHE = "ugurpos-shell-v5";
-const ASSET_CACHE = "ugurpos-assets-v5";
+const SHELL_CACHE = "ugurpos-shell-v6";
+const ASSET_CACHE = "ugurpos-assets-v6";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -12,7 +12,6 @@ self.addEventListener("install", (event) => {
           "/favicon.ico",
           "/favicon.png",
           "/images/istanbul-cigkofte-logo.png",
-          "/eleman-manifest.webmanifest",
           "/icons/cigkofte-192.png",
           "/icons/cigkofte-512.png",
         ])

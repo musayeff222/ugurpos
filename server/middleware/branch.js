@@ -9,7 +9,7 @@ export function branchMiddleware(req, res, next) {
   }
 
   const branch = db
-    .prepare("SELECT * FROM branches WHERE id = ? AND firm_id = ? AND active = 1")
+    .prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ? AND firm_id = ? AND active = 1")
     .get(branchId, req.user.firmId);
 
   if (!branch) {
@@ -24,7 +24,7 @@ export function branchMiddleware(req, res, next) {
 export function getBranchesForFirm(firmId) {
   const db = getDb();
   return db
-    .prepare("SELECT * FROM branches WHERE firm_id = ? ORDER BY name")
+    .prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND firm_id = ? ORDER BY name")
     .all(firmId)
     .map((row) => ({
       id: row.id,
@@ -35,7 +35,7 @@ export function getBranchesForFirm(firmId) {
       address: row.address || "",
       phone: row.phone || "",
       active: !!row.active,
-      kind: row.kind === "production" ? "production" : "sales",
+      kind: "sales",
       createdAt: row.created_at,
     }));
 }

@@ -115,144 +115,6 @@ export function migrateBusiness(db) {
   if (db.dialect === "mysql") {
     try {
       db.exec(`
-        CREATE TABLE IF NOT EXISTS raw_materials (
-          id VARCHAR(64) PRIMARY KEY,
-          branch_id VARCHAR(64) NOT NULL,
-          name VARCHAR(255) NOT NULL,
-          unit VARCHAR(32) DEFAULT 'kq',
-          stock DOUBLE DEFAULT 0,
-          note TEXT,
-          created_at VARCHAR(40),
-          INDEX idx_raw_materials_branch (branch_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-      `);
-      db.exec(`
-        CREATE TABLE IF NOT EXISTS production_batches (
-          id VARCHAR(64) PRIMARY KEY,
-          branch_id VARCHAR(64) NOT NULL,
-          product_name VARCHAR(255) NOT NULL,
-          qty DOUBLE NOT NULL,
-          unit VARCHAR(32) DEFAULT 'əd',
-          note TEXT,
-          created_at VARCHAR(40),
-          INDEX idx_production_batches_branch (branch_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-      `);
-      db.exec(`
-        CREATE TABLE IF NOT EXISTS production_batch_items (
-          id VARCHAR(64) PRIMARY KEY,
-          batch_id VARCHAR(64) NOT NULL,
-          raw_material_id VARCHAR(64),
-          raw_material_name VARCHAR(255),
-          qty DOUBLE NOT NULL,
-          INDEX idx_production_batch_items_batch (batch_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-      `);
-    } catch {
-      /* already exists */
-    }
-  } else {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS raw_materials (
-        id TEXT PRIMARY KEY,
-        branch_id TEXT NOT NULL,
-        name TEXT NOT NULL,
-        unit TEXT DEFAULT 'kq',
-        stock REAL DEFAULT 0,
-        note TEXT,
-        created_at TEXT
-      );
-      CREATE INDEX IF NOT EXISTS idx_raw_materials_branch ON raw_materials(branch_id);
-      CREATE TABLE IF NOT EXISTS production_batches (
-        id TEXT PRIMARY KEY,
-        branch_id TEXT NOT NULL,
-        product_name TEXT NOT NULL,
-        qty REAL NOT NULL,
-        unit TEXT DEFAULT 'əd',
-        note TEXT,
-        created_at TEXT
-      );
-      CREATE INDEX IF NOT EXISTS idx_production_batches_branch ON production_batches(branch_id);
-      CREATE TABLE IF NOT EXISTS production_batch_items (
-        id TEXT PRIMARY KEY,
-        batch_id TEXT NOT NULL,
-        raw_material_id TEXT,
-        raw_material_name TEXT,
-        qty REAL NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_production_batch_items_batch ON production_batch_items(batch_id);
-    `);
-  }
-
-  addColumnIfMissing(db, "raw_materials", "critical_stock", db.dialect === "mysql" ? "DOUBLE DEFAULT 5" : "REAL DEFAULT 5");
-  addColumnIfMissing(db, "production_batches", "product_id", db.dialect === "mysql" ? "VARCHAR(64)" : "TEXT");
-
-  if (db.dialect === "mysql") {
-    try {
-      db.exec(`
-        CREATE TABLE IF NOT EXISTS production_products (
-          id VARCHAR(64) PRIMARY KEY,
-          branch_id VARCHAR(64) NOT NULL,
-          name VARCHAR(255) NOT NULL,
-          created_at VARCHAR(40),
-          INDEX idx_production_products_branch (branch_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-      `);
-      db.exec(`
-        CREATE TABLE IF NOT EXISTS raw_material_movements (
-          id VARCHAR(64) PRIMARY KEY,
-          branch_id VARCHAR(64) NOT NULL,
-          raw_material_id VARCHAR(64) NOT NULL,
-          type VARCHAR(16) NOT NULL,
-          qty DOUBLE NOT NULL,
-          stock_after DOUBLE DEFAULT 0,
-          note TEXT,
-          batch_id VARCHAR(64),
-          created_by VARCHAR(255),
-          created_at VARCHAR(40),
-          INDEX idx_raw_movements_material (raw_material_id),
-          INDEX idx_raw_movements_branch (branch_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-      `);
-    } catch {
-      /* already exists */
-    }
-  } else {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS production_products (
-        id TEXT PRIMARY KEY,
-        branch_id TEXT NOT NULL,
-        name TEXT NOT NULL,
-        created_at TEXT
-      );
-      CREATE INDEX IF NOT EXISTS idx_production_products_branch ON production_products(branch_id);
-      CREATE TABLE IF NOT EXISTS raw_material_movements (
-        id TEXT PRIMARY KEY,
-        branch_id TEXT NOT NULL,
-        raw_material_id TEXT NOT NULL,
-        type TEXT NOT NULL,
-        qty REAL NOT NULL,
-        stock_after REAL DEFAULT 0,
-        note TEXT,
-        batch_id TEXT,
-        created_by TEXT,
-        created_at TEXT
-      );
-      CREATE INDEX IF NOT EXISTS idx_raw_movements_material ON raw_material_movements(raw_material_id);
-      CREATE INDEX IF NOT EXISTS idx_raw_movements_branch ON raw_material_movements(branch_id);
-    `);
-  }
-
-  addColumnIfMissing(
-    db,
-    "production_products",
-    "ready_stock",
-    db.dialect === "mysql" ? "DOUBLE DEFAULT 0" : "REAL DEFAULT 0"
-  );
-
-  if (db.dialect === "mysql") {
-    try {
-      db.exec(`
         CREATE TABLE IF NOT EXISTS branch_notifications (
           id VARCHAR(64) PRIMARY KEY,
           branch_id VARCHAR(64) NOT NULL,
@@ -262,20 +124,6 @@ export function migrateBusiness(db) {
           created_at VARCHAR(40) NOT NULL,
           read_at VARCHAR(40),
           INDEX idx_branch_notifications_branch (branch_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-      `);
-      db.exec(`
-        CREATE TABLE IF NOT EXISTS production_transfers (
-          id VARCHAR(64) PRIMARY KEY,
-          from_branch_id VARCHAR(64) NOT NULL,
-          to_branch_id VARCHAR(64) NOT NULL,
-          product_id VARCHAR(64),
-          product_name VARCHAR(255) NOT NULL,
-          qty_grams DOUBLE NOT NULL,
-          created_by VARCHAR(255),
-          created_at VARCHAR(40) NOT NULL,
-          INDEX idx_production_transfers_from (from_branch_id),
-          INDEX idx_production_transfers_to (to_branch_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
       `);
     } catch {
@@ -293,18 +141,6 @@ export function migrateBusiness(db) {
         read_at TEXT
       );
       CREATE INDEX IF NOT EXISTS idx_branch_notifications_branch ON branch_notifications(branch_id);
-      CREATE TABLE IF NOT EXISTS production_transfers (
-        id TEXT PRIMARY KEY,
-        from_branch_id TEXT NOT NULL,
-        to_branch_id TEXT NOT NULL,
-        product_id TEXT,
-        product_name TEXT NOT NULL,
-        qty_grams REAL NOT NULL,
-        created_by TEXT,
-        created_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_production_transfers_from ON production_transfers(from_branch_id);
-      CREATE INDEX IF NOT EXISTS idx_production_transfers_to ON production_transfers(to_branch_id);
     `);
   }
 
@@ -346,64 +182,6 @@ export function migrateBusiness(db) {
       CREATE INDEX IF NOT EXISTS idx_staff_shifts_staff ON staff_shifts(staff_id);
       CREATE INDEX IF NOT EXISTS idx_staff_shifts_branch ON staff_shifts(branch_id);
       CREATE INDEX IF NOT EXISTS idx_staff_shifts_started ON staff_shifts(started_at);
-    `);
-  }
-
-  if (db.dialect === "mysql") {
-    try {
-      db.exec(`
-        CREATE TABLE IF NOT EXISTS production_warehouse (
-          id VARCHAR(64) PRIMARY KEY,
-          branch_id VARCHAR(64) NOT NULL,
-          name VARCHAR(255) NOT NULL,
-          unit VARCHAR(32) DEFAULT 'Adet',
-          stock DOUBLE DEFAULT 0,
-          created_at VARCHAR(40) NOT NULL,
-          INDEX idx_production_warehouse_branch (branch_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-      `);
-      db.exec(`
-        CREATE TABLE IF NOT EXISTS production_warehouse_transfers (
-          id VARCHAR(64) PRIMARY KEY,
-          from_branch_id VARCHAR(64) NOT NULL,
-          to_branch_id VARCHAR(64) NOT NULL,
-          item_id VARCHAR(64),
-          item_name VARCHAR(255) NOT NULL,
-          qty DOUBLE NOT NULL,
-          unit VARCHAR(32) DEFAULT 'Adet',
-          created_by VARCHAR(255),
-          created_at VARCHAR(40) NOT NULL,
-          INDEX idx_pwh_transfers_from (from_branch_id),
-          INDEX idx_pwh_transfers_to (to_branch_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-      `);
-    } catch {
-      /* already exists */
-    }
-  } else {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS production_warehouse (
-        id TEXT PRIMARY KEY,
-        branch_id TEXT NOT NULL,
-        name TEXT NOT NULL,
-        unit TEXT DEFAULT 'Adet',
-        stock REAL DEFAULT 0,
-        created_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_production_warehouse_branch ON production_warehouse(branch_id);
-      CREATE TABLE IF NOT EXISTS production_warehouse_transfers (
-        id TEXT PRIMARY KEY,
-        from_branch_id TEXT NOT NULL,
-        to_branch_id TEXT NOT NULL,
-        item_id TEXT,
-        item_name TEXT NOT NULL,
-        qty REAL NOT NULL,
-        unit TEXT DEFAULT 'Adet',
-        created_by TEXT,
-        created_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_pwh_transfers_from ON production_warehouse_transfers(from_branch_id);
-      CREATE INDEX IF NOT EXISTS idx_pwh_transfers_to ON production_warehouse_transfers(to_branch_id);
     `);
   }
 }

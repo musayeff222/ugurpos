@@ -59,7 +59,7 @@ function accountFromStaff(roster, staff) {
     role: "staff",
     loginType: "staff",
     currency: branch.currency,
-    branchKind: branch.kind === "production" ? "production" : "sales",
+    branchKind: "sales",
     branches: [
       {
         id: branch.id,
@@ -67,7 +67,7 @@ function accountFromStaff(roster, staff) {
         name: branch.name,
         branchNo: branch.branchNo || "",
         email: branch.email || "",
-        kind: branch.kind === "production" ? "production" : "sales",
+        kind: "sales",
       },
     ],
     offlineSession: true,

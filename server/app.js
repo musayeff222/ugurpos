@@ -10,8 +10,6 @@ import authRoutes from "./routes/auth.js";
 import adminRoutes from "./routes/admin.js";
 import apiRoutes from "./routes/api.js";
 import publicRoutes from "./routes/public.js";
-import productionRoutes from "./routes/production.js";
-import elemanRoutes from "./routes/eleman.js";
 import { startBusinessDayScheduler } from "./utils/businessDayScheduler.js";
 import { notifyRequest } from "./utils/telegram.js";
 
@@ -59,8 +57,6 @@ app.get("/api/health", (_req, res) => {
 app.use("/api/public", publicRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", authMiddleware, adminRoutes);
-app.use("/api/production", authMiddleware, productionRoutes);
-app.use("/api/eleman", authMiddleware, elemanRoutes);
 app.use("/api", authMiddleware, apiRoutes);
 
 app.use("/api", (err, _req, res, _next) => {

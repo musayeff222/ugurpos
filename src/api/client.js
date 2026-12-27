@@ -66,8 +66,6 @@ export const api = {
   staffLogin: (payload) =>
     request("/auth/staff-login", { method: "POST", body: JSON.stringify(payload) }),
 
-  elemanLogin: (login, password) =>
-    request("/auth/eleman-login", { method: "POST", body: JSON.stringify({ login, password }) }),
 
   getOfflineStaff: () => request("/auth/offline-staff"),
 
@@ -110,39 +108,6 @@ export const api = {
   updateBranch: (id, patch) => request(`/admin/branches/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
   deleteBranch: (id) => request(`/admin/branches/${id}`, { method: "DELETE" }),
 
-  getProductionRawMaterials: () => request("/production/raw-materials"),
-  createProductionRawMaterial: (payload) =>
-    request("/production/raw-materials", { method: "POST", body: JSON.stringify(payload) }),
-  updateProductionRawMaterial: (id, payload) =>
-    request(`/production/raw-materials/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
-  addProductionRawStock: (id, payload) =>
-    request(`/production/raw-materials/${id}/stock`, { method: "POST", body: JSON.stringify(payload) }),
-  getProductionRawMovements: (id) => request(`/production/raw-materials/${id}/movements`),
-  deleteProductionRawMaterial: (id) => request(`/production/raw-materials/${id}`, { method: "DELETE" }),
-  getProductionSummary: () => request("/production/summary"),
-  getProductionProducts: () => request("/production/products"),
-  createProductionProduct: (payload) =>
-    request("/production/products", { method: "POST", body: JSON.stringify(payload) }),
-  deleteProductionProduct: (id) => request(`/production/products/${id}`, { method: "DELETE" }),
-  markProductionProductReady: (id, payload) =>
-    request(`/production/products/${id}/ready`, { method: "POST", body: JSON.stringify(payload) }),
-  getProductionReady: () => request("/production/ready"),
-  getProductionSalesBranches: () => request("/production/sales-branches"),
-  transferProductionProduct: (payload) =>
-    request("/production/transfer", { method: "POST", body: JSON.stringify(payload) }),
-  getProductionWarehouse: () => request("/production/warehouse"),
-  createProductionWarehouseItem: (payload) =>
-    request("/production/warehouse", { method: "POST", body: JSON.stringify(payload) }),
-  addProductionWarehouseStock: (id, payload) =>
-    request(`/production/warehouse/${id}/stock`, { method: "POST", body: JSON.stringify(payload) }),
-  deleteProductionWarehouseItem: (id) => request(`/production/warehouse/${id}`, { method: "DELETE" }),
-  getProductionWarehouseBranches: () => request("/production/warehouse/branches"),
-  transferProductionWarehouseItem: (payload) =>
-    request("/production/warehouse/transfer", { method: "POST", body: JSON.stringify(payload) }),
-  getProductionProductHistory: (id) => request(`/production/products/${id}/history`),
-  getProductionBatches: () => request("/production/batches"),
-  createProductionBatch: (payload) =>
-    request("/production/batches", { method: "POST", body: JSON.stringify(payload) }),
   getBranchNotifications: (params = {}) => {
     const q = new URLSearchParams(params).toString();
     return request(`/notifications${q ? `?${q}` : ""}`);
@@ -183,104 +148,15 @@ export const api = {
     request(`/admin/payment-methods/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   deleteAdminPaymentMethod: (id) => request(`/admin/payment-methods/${id}`, { method: "DELETE" }),
 
-  getAccounting: () => request("/admin/accounting"),
-  createWholesaler: (payload) => request("/admin/accounting/wholesalers", { method: "POST", body: JSON.stringify(payload) }),
-  getWholesaler: (id) => request(`/admin/accounting/wholesalers/${id}`),
-  updateWholesaler: (id, payload) =>
-    request(`/admin/accounting/wholesalers/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
-  createAccountKassa: (payload) => request("/admin/accounting/kassas", { method: "POST", body: JSON.stringify(payload) }),
-  updateAccountKassa: (id, payload) =>
-    request(`/admin/accounting/kassas/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
-  deleteAccountKassa: (id) => request(`/admin/accounting/kassas/${id}`, { method: "DELETE" }),
-  moveAccountKassa: (id, payload) =>
-    request(`/admin/accounting/kassas/${id}/cash`, { method: "POST", body: JSON.stringify(payload) }),
-  transferAccountKassa: (payload) =>
-    request("/admin/accounting/kassas/transfer", { method: "POST", body: JSON.stringify(payload) }),
-  createAccountPurchase: (payload) =>
-    request("/admin/accounting/purchases", { method: "POST", body: JSON.stringify(payload) }),
-  payAccountDebt: (payload) => request("/admin/accounting/debts/pay", { method: "POST", body: JSON.stringify(payload) }),
-  payFranchiseDebt: (payload) =>
-    request("/admin/accounting/franchise-debts/pay", { method: "POST", body: JSON.stringify(payload) }),
-  pullBranchCash: (payload) => request("/admin/accounting/pull", { method: "POST", body: JSON.stringify(payload) }),
-  closeBranchDay: (branchId) =>
-    request("/admin/accounting/days/close", { method: "POST", body: JSON.stringify({ branchId }) }),
-
-  getElemanProducts: () => request("/admin/eleman/products"),
-  updateElemanProduct: (id, payload) =>
-    request(`/admin/eleman/products/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
-  getElemanPeople: () => request("/admin/eleman/people"),
-  createElemanPerson: (payload) =>
-    request("/admin/eleman/people", { method: "POST", body: JSON.stringify(payload) }),
-  getElemanPerson: (id) => request(`/admin/eleman/people/${id}`),
-  updateElemanPerson: (id, payload) =>
-    request(`/admin/eleman/people/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
-  blockElemanPerson: (id) => request(`/admin/eleman/people/${id}/block`, { method: "POST", body: JSON.stringify({ blocked: true }) }),
-  unblockElemanPerson: (id) =>
-    request(`/admin/eleman/people/${id}/unblock`, { method: "POST", body: JSON.stringify({ blocked: false }) }),
-  addElemanCash: (id, payload) =>
-    request(`/admin/eleman/people/${id}/cash`, { method: "POST", body: JSON.stringify(payload) }),
-  getElemanOverview: () => request("/eleman/overview"),
-  updateElemanProfile: (payload) =>
-    request("/eleman/profile", { method: "PATCH", body: JSON.stringify(payload) }),
-  getElemanCashiers: (branchId) => request(`/eleman/branches/${branchId}/cashiers`),
-  createElemanPurchase: async (payload, file) => {
-    if (!file) {
-      return request("/eleman/purchases", { method: "POST", body: JSON.stringify(payload) });
-    }
-    const form = new FormData();
-    form.append("image", file);
-    form.append("lines", JSON.stringify(payload.lines || []));
-    const headers = {};
-    const token = getToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
-    if (isDesktopApp()) headers["X-Ugurpos-Desktop"] = "1";
-    let res;
-    try {
-      res = await fetch("/api/eleman/purchases", { method: "POST", headers, body: form });
-    } catch (cause) {
-      const err = new Error(cause?.message || "Şəbəkə yoxdur");
-      err.status = 0;
-      throw err;
-    }
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const err = new Error(data.error || res.statusText || "Alış alınmadı");
-      err.status = res.status;
-      throw err;
-    }
-    return data;
-  },
-  createElemanDelivery: (payload) =>
-    request("/eleman/deliveries", { method: "POST", body: JSON.stringify(payload) }),
-  getElemanPendingDeliveries: () => request("/eleman/deliveries/pending"),
-  acceptElemanDelivery: (id) => request(`/eleman/deliveries/${id}/accept`, { method: "POST", body: "{}" }),
-  uploadElemanInvoice: async (file) => {
-    const form = new FormData();
-    form.append("image", file);
-    const headers = {};
-    const token = getToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
-    const res = await fetch("/api/eleman/invoice", { method: "POST", headers, body: form });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const err = new Error(data.error || res.statusText || "Faktura yüklənmədi");
-      err.status = res.status;
-      throw err;
-    }
-    return data;
-  },
-
   getAdminCatalogGroups: () => request("/admin/catalog/groups"),
   createAdminCatalogGroup: (name) =>
     request("/admin/catalog/groups", { method: "POST", body: JSON.stringify({ name }) }),
   updateAdminCatalogGroup: (id, name) =>
     request(`/admin/catalog/groups/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
   deleteAdminCatalogGroup: (id) => request(`/admin/catalog/groups/${id}`, { method: "DELETE" }),
-  getAdminProductionIngredients: async () => {
-    const data = await request("/admin/catalog/production-ingredients");
-    if (Array.isArray(data)) return { production: data, catalog: [] };
+  getAdminIngredients: async () => {
+    const data = await request("/admin/catalog/ingredients");
     return {
-      production: data?.production || [],
       catalog: data?.catalog || [],
     };
   },

@@ -14,7 +14,7 @@ export function dueBusinessWindow(branch, now) {
 
 export function runBusinessDaySchedulerTick(now = new Date()) {
   const db = getDb();
-  const branches = db.prepare("SELECT * FROM branches WHERE active = 1").all();
+  const branches = db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND active = 1").all();
   branches.forEach((branch) => {
     if (isFranchiseBranch(branch)) return;
     const window = dueBusinessWindow(branch, now);

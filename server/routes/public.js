@@ -89,7 +89,7 @@ function sendFirmMenu(db, res, firmRow) {
   const branches = db
     .prepare(
       `SELECT * FROM branches
-       WHERE firm_id = ? AND active = 1 AND menu_enabled = 1 AND (kind IS NULL OR kind != 'production')
+       WHERE firm_id = ? AND active = 1 AND menu_enabled = 1 AND COALESCE(kind, 'sales') IN ('sales', 'franchise')
        ORDER BY ${SQL.branchOrder()}, name`
     )
     .all(firmRow.firm_id)

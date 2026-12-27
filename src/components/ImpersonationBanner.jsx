@@ -1,7 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { adminListPath } from "../utils/adminPaths";
-import { isProductionAccount } from "../utils/authRedirect";
 
 function staffRoleLabel(role) {
   const value = String(role || "").toLocaleLowerCase("tr");
@@ -21,9 +20,9 @@ export default function ImpersonationBanner() {
       sessionStorage.getItem("ugurpos_admin_last_branch") || user?.returnToBranchId || "";
     const restored = returnToAdminPanel();
     if (restored && lastBranch) {
-      const base = isProductionAccount(user) ? "/admin/istehsalat" : "/admin/branches";
+      const base = "/admin/branches";
       navigate(`${base}/${lastBranch}`);
-    } else if (restored) navigate(adminListPath(isProductionAccount(user) ? "production" : "sales"));
+    } else if (restored) navigate(adminListPath("sales"));
     else navigate("/login/admin");
   };
 

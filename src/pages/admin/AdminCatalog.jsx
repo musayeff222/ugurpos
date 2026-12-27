@@ -29,9 +29,9 @@ export default function AdminCatalog() {
   const [groupName, setGroupName] = useState("");
   const [showNewGroup, setShowNewGroup] = useState(false);
   const [creatingGroup, setCreatingGroup] = useState(false);
-  const [ingredientOptions, setIngredientOptions] = useState({ production: [], catalog: [] });
+  const [ingredientOptions, setIngredientOptions] = useState({ catalog: [] });
 
-  const salesBranches = branches.filter((branch) => branch.kind !== "production");
+  const salesBranches = branches;
 
   const recipeIngredientChoices = useMemo(() => {
     const seen = new Set();
@@ -47,7 +47,6 @@ export default function AdminCatalog() {
       seen.add(key);
       choices.push({ name: label, group });
     };
-    for (const name of ingredientOptions.production || []) push(name, "İstehsalat");
     for (const name of ingredientOptions.catalog || []) push(name, "Admin məhsulları");
     for (const product of products) {
       if (product.id === editId) continue;
@@ -61,12 +60,12 @@ export default function AdminCatalog() {
       api.getAdminCatalogGroups(),
       api.getAdminCatalogProducts(),
       api.getAdminBranches(),
-      api.getAdminProductionIngredients(),
+      api.getAdminIngredients(),
     ]);
     setGroups(g);
     setProducts(p.filter((item) => item.active !== false));
     setBranches(branchList || []);
-    setIngredientOptions(ingredients || { production: [], catalog: [] });
+    setIngredientOptions(ingredients || { catalog: [] });
   };
 
   useEffect(() => {

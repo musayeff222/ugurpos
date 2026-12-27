@@ -45,19 +45,14 @@ import { sql as SQL } from "../db/dialect.js";
 import { listFirmPaymentMethods, rowToFirmPaymentMethod } from "../utils/firmPaymentMethods.js";
 import { staffWorkHoursMonth, staffWorkHoursToday } from "../utils/staffShifts.js";
 import { ciroBonus } from "../utils/ciroBonus.js";
-import { clearBranchProductionIncoming, listBranchProductionGrams } from "../utils/ingredientStock.js";
 import { deleteProductImage } from "../utils/productImage.js";
 import { isFranchiseBranch, normalizeBranchKind } from "../utils/branchKind.js";
-import accountingRouter from "./accounting.js";
-import elemanAdminRouter from "./elemanAdmin.js";
 
 const router = Router();
 router.use(adminMiddleware);
-router.use("/accounting", accountingRouter);
-router.use("/eleman", elemanAdminRouter);
 
 function getBranchOr404(db, id, firmId) {
-  return db.prepare("SELECT * FROM branches WHERE id = ? AND firm_id = ?").get(id, firmId);
+  return db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ? AND firm_id = ?").get(id, firmId);
 }
 
 function branchStats(db, branchId) {
@@ -88,14 +83,14 @@ function branchStats(db, branchId) {
 router.get("/summary", (req, res) => {
   const db = getDb();
   const firmId = req.user.firmId;
-  const branchCount = db.prepare("SELECT COUNT(*) as c FROM branches WHERE firm_id = ? AND active = 1").get(firmId).c;
+  const branchCount = db.prepare("SELECT COUNT(*) as c FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND firm_id = ? AND active = 1").get(firmId).c;
   const userCount = db.prepare("SELECT COUNT(*) as c FROM users WHERE firm_id = ?").get(firmId).c;
   const branches = db
     .prepare(
       `SELECT b.*,
         (SELECT COUNT(*) FROM products p WHERE p.branch_id = b.id) as product_count,
         (SELECT COUNT(*) FROM sales s WHERE s.branch_id = b.id) as sale_count
-       FROM branches b WHERE b.firm_id = ? ORDER BY ${SQL.branchOrder()}, b.name`
+       FROM branches b WHERE COALESCE(b.kind, 'sales') IN ('sales', 'franchise') AND b.firm_id = ? ORDER BY ${SQL.branchOrder()}, b.name`
     )
     .all(firmId);
 
@@ -163,7 +158,7 @@ router.get("/summary", (req, res) => {
 router.get("/branches", (req, res) => {
   const db = getDb();
   const rows = db
-    .prepare(`SELECT * FROM branches WHERE firm_id = ? ORDER BY ${SQL.branchOrder()}, name`)
+    .prepare(`SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND firm_id = ? ORDER BY ${SQL.branchOrder()}, name`)
     .all(req.user.firmId);
   res.json(
     rows.map((row) => ({
@@ -244,7 +239,6 @@ router.get("/branches/:id/workspace", (req, res) => {
   const date = parseWorkspaceDate(req.query.date);
   const dayExpr = SQL.date("created_at");
   const saleDayExpr = SQL.date("s.created_at");
-  const productionGrams = listBranchProductionGrams(db, branch.id);
 
   const products = db
     .prepare(
@@ -410,7 +404,6 @@ router.get("/branches/:id/workspace", (req, res) => {
   res.json({
     date,
     products,
-    productionGrams,
     sales,
     soldProducts,
     withdrawals,
@@ -496,7 +489,6 @@ router.delete("/branches/:id/products/:productId", (req, res) => {
       branch.id
     );
   }
-  clearBranchProductionIncoming(db, branch.id, product.name);
   try {
     deleteProductImage(branch.id, product.id);
   } catch {
@@ -595,7 +587,7 @@ function rowToAdminStaff(row, branch, db = null) {
 
 router.get("/staff", (req, res) => {
   const db = getDb();
-  const branches = db.prepare("SELECT * FROM branches WHERE firm_id = ?").all(req.user.firmId);
+  const branches = db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND firm_id = ?").all(req.user.firmId);
   const branchMap = Object.fromEntries(branches.map((b) => [b.id, b]));
   const rows = db.prepare("SELECT * FROM staff ORDER BY name").all();
   res.json(
@@ -802,7 +794,7 @@ router.post("/branches/:id/enter", (req, res) => {
   if (isFranchiseBranch(branch)) return res.status(400).json({ error: "Franchise şubeye giriş yapılamaz" });
 
   const user = db.prepare("SELECT * FROM users WHERE id = ?").get(req.user.id);
-  const branchKind = branch.kind === "production" ? "production" : "sales";
+  const branchKind = "sales";
   const token = signAdminToken(user, branch.id, branch.name, { impersonating: true, branchKind });
 
   res.json({
@@ -849,22 +841,21 @@ router.post("/branches", (req, res) => {
   const id = uid("br");
   const branchNo = getNextBranchNumber(db, req.user.firmId);
   const passwordHash = hashBranchPassword(password);
+  if (kind != null && !["sales", "franchise"].includes(kind)) return res.status(400).json({ error: "Geçersiz şube türü" });
   const branchKind = normalizeBranchKind(kind);
-  const menuEnabled = branchKind === "production" ? 0 : 1;
+  const menuEnabled = 1;
 
   const tx = db.transaction(() => {
     db.prepare(
       "INSERT INTO branches (id, firm_id, name, code, email, password_hash, address, active, menu_enabled, kind) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)"
     ).run(id, req.user.firmId, name.trim(), branchNo, normalizedEmail, passwordHash, address?.trim() || "", menuEnabled, branchKind);
-    if (branchKind !== "production") {
-      seedBranchDefaults(db, id);
-      syncFirmCatalogToBranch(db, req.user.firmId, id);
-    }
+    seedBranchDefaults(db, id);
+    syncFirmCatalogToBranch(db, req.user.firmId, id);
   });
 
   tx();
   ensureFirmSettings(db, req.user.firmId, req.user.firmName);
-  res.status(201).json(rowToBranch(db.prepare("SELECT * FROM branches WHERE id = ?").get(id)));
+  res.status(201).json(rowToBranch(db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ?").get(id)));
 });
 
 router.patch("/branches/:id", (req, res) => {
@@ -919,10 +910,8 @@ router.patch("/branches/:id", (req, res) => {
 
   let nextKind = normalizeBranchKind(existing.kind);
   if (kind !== undefined) {
+    if (!["sales", "franchise"].includes(kind)) return res.status(400).json({ error: "Geçersiz şube türü" });
     nextKind = normalizeBranchKind(kind);
-    if (normalizeBranchKind(existing.kind) === "production" && nextKind !== "production") {
-      return res.status(400).json({ error: "İstehsalat franchise'a taşınamaz" });
-    }
   }
 
   db.prepare(
@@ -942,7 +931,7 @@ router.patch("/branches/:id", (req, res) => {
     req.params.id
   );
 
-  res.json(rowToBranch(db.prepare("SELECT * FROM branches WHERE id = ?").get(req.params.id)));
+  res.json(rowToBranch(db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ?").get(req.params.id)));
 });
 
 function rowToCashWithdrawal(row) {
@@ -986,7 +975,7 @@ router.get("/cash-withdrawals", (req, res) => {
   let rows = db.prepare("SELECT * FROM cash_withdrawals ORDER BY created_at DESC").all();
 
   const branchIds = db
-    .prepare("SELECT id, kind FROM branches WHERE firm_id = ?")
+    .prepare("SELECT id, kind FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND firm_id = ?")
     .all(req.user.firmId)
     .filter((b) => !isFranchiseBranch(b))
     .map((b) => b.id);
@@ -1005,7 +994,7 @@ router.patch("/cash-withdrawals/:id", (req, res) => {
   const existing = db.prepare("SELECT * FROM cash_withdrawals WHERE id = ?").get(req.params.id);
   if (!existing) return res.status(404).json({ error: "Xərc tapılmadı" });
 
-  const branch = db.prepare("SELECT * FROM branches WHERE id = ? AND firm_id = ?").get(existing.branch_id, req.user.firmId);
+  const branch = db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ? AND firm_id = ?").get(existing.branch_id, req.user.firmId);
   if (!branch) return res.status(404).json({ error: "Xərc tapılmadı" });
 
   const amount = Number(req.body.amount ?? existing.amount);
@@ -1030,7 +1019,7 @@ router.delete("/cash-withdrawals/:id", (req, res) => {
   const existing = db.prepare("SELECT * FROM cash_withdrawals WHERE id = ?").get(req.params.id);
   if (!existing) return res.status(404).json({ error: "Xərc tapılmadı" });
 
-  const branch = db.prepare("SELECT * FROM branches WHERE id = ? AND firm_id = ?").get(existing.branch_id, req.user.firmId);
+  const branch = db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ? AND firm_id = ?").get(existing.branch_id, req.user.firmId);
   if (!branch) return res.status(404).json({ error: "Xərc tapılmadı" });
 
   db.prepare("DELETE FROM cash_withdrawals WHERE id = ?").run(req.params.id);
@@ -1043,7 +1032,7 @@ router.get("/business-day-reports", (req, res) => {
   let rows = db.prepare("SELECT * FROM business_day_reports ORDER BY business_date DESC").all();
 
   const branchIds = db
-    .prepare("SELECT id, kind FROM branches WHERE firm_id = ?")
+    .prepare("SELECT id, kind FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND firm_id = ?")
     .all(req.user.firmId)
     .filter((b) => !isFranchiseBranch(b))
     .map((b) => b.id);
@@ -1062,7 +1051,7 @@ router.delete("/branches/:id", (req, res) => {
   if (!existing) return res.status(404).json({ error: "Şube bulunamadı" });
 
   const activeCount = db
-    .prepare("SELECT COUNT(*) as c FROM branches WHERE firm_id = ? AND active = 1")
+    .prepare("SELECT COUNT(*) as c FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND firm_id = ? AND active = 1")
     .get(req.user.firmId).c;
   if (activeCount <= 1 && existing.active) {
     return res.status(400).json({ error: "Son aktif şube silinemez" });
@@ -1105,7 +1094,7 @@ router.delete("/branches/:id", (req, res) => {
       }
     });
     db.prepare("UPDATE users SET branch_id = NULL WHERE branch_id = ?").run(branchId);
-    db.prepare("DELETE FROM branches WHERE id = ? AND firm_id = ?").run(branchId, req.user.firmId);
+    db.prepare("DELETE FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ? AND firm_id = ?").run(branchId, req.user.firmId);
   });
 
   tx();
@@ -1125,9 +1114,9 @@ router.get("/qr-menu", (req, res) => {
   const db = getDb();
   const firmRow = ensureFirmSettings(db, req.user.firmId, req.user.firmName);
   const rows = db
-    .prepare(`SELECT * FROM branches WHERE firm_id = ? ORDER BY ${SQL.branchOrder()}, name`)
+    .prepare(`SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND firm_id = ? ORDER BY ${SQL.branchOrder()}, name`)
     .all(req.user.firmId)
-    .filter((row) => !isFranchiseBranch(row) && normalizeBranchKind(row.kind) !== "production");
+    .filter((row) => !isFranchiseBranch(row));
 
   const branches = rows.map((row) => {
     const menu = enrichMenuBranch(row, firmRow);
@@ -1218,7 +1207,7 @@ router.patch("/qr-menu", (req, res) => {
   );
 
   if (menuEnabled === true && !firmRow.menu_enabled) {
-    db.prepare("UPDATE branches SET menu_enabled = 1 WHERE firm_id = ? AND active = 1 AND (kind IS NULL OR kind != 'production')").run(req.user.firmId);
+    db.prepare("UPDATE branches SET menu_enabled = 1 WHERE firm_id = ? AND active = 1 AND COALESCE(kind, 'sales') IN ('sales', 'franchise')").run(req.user.firmId);
   }
 
   res.json({
@@ -1231,7 +1220,7 @@ router.patch("/qr-menu/branches/:id", (req, res) => {
   const existing = getBranchOr404(db, req.params.id, req.user.firmId);
   if (!existing) return res.status(404).json({ error: "Şube bulunamadı" });
 
-  const branch = db.prepare("SELECT * FROM branches WHERE id = ?").get(req.params.id);
+  const branch = db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ?").get(req.params.id);
 
   const { menuEnabled, menuAcceptOrders, menuLat, menuLng, menuOpenTime, menuCloseTime } = req.body;
   db.prepare(
@@ -1254,7 +1243,7 @@ router.patch("/qr-menu/branches/:id", (req, res) => {
   );
 
   const firmRow = ensureFirmSettings(db, req.user.firmId, req.user.firmName);
-  res.json(enrichMenuBranch(db.prepare("SELECT * FROM branches WHERE id = ?").get(req.params.id), firmRow));
+  res.json(enrichMenuBranch(db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ?").get(req.params.id), firmRow));
 });
 
 router.get("/qr-orders", (req, res) => {
@@ -1424,7 +1413,7 @@ router.delete("/catalog/groups/:id", (req, res) => {
   res.json({ ok: true });
 });
 
-router.get("/catalog/production-ingredients", (req, res) => {
+router.get("/catalog/ingredients", (req, res) => {
   res.json(listRecipeIngredientOptions(getDb(), req.user.firmId));
 });
 
@@ -1485,7 +1474,7 @@ router.post("/catalog/products", (req, res) => {
   }
 
   const salesIds = db
-    .prepare("SELECT id FROM branches WHERE firm_id = ? AND (kind IS NULL OR kind != 'production')")
+    .prepare("SELECT id FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND firm_id = ?")
     .all(req.user.firmId)
     .map((row) => row.id);
   const branchIds = Array.isArray(p.branchIds) ? p.branchIds : salesIds;

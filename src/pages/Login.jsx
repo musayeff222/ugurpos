@@ -6,19 +6,13 @@ import LanguageSwitcher from "../components/public/LanguageSwitcher";
 import StaffLoginForm from "../components/StaffLoginForm";
 import { useAuth } from "../context/AuthContext";
 import { useLocale } from "../context/LocaleContext";
-import { getPostLoginPath, isElemanAccount, isKasiyerAccount, isProductionAccount } from "../utils/authRedirect";
+import { getPostLoginPath, isKasiyerAccount } from "../utils/authRedirect";
 import "../styles/login.css";
 
 const COPY = {
   sube: {
     title: "login.subeTitle",
     hint: "login.subeHint",
-    wrong: "login.subeWrong",
-  },
-  istesalat: {
-    title: "login.prodTitle",
-    hint: "login.prodHint",
-    wrong: "login.prodWrong",
   },
   kasiyer: {
     title: "login.kasiyerTitle",
@@ -45,9 +39,6 @@ export default function Login({ mode = "sube" }) {
   const copy = COPY[mode] || COPY.sube;
   const isStaff = mode === "kasiyer" || mode === "persenol";
 
-  if (isAuthenticated && isElemanAccount(user)) {
-    return <Navigate to="/eleman" replace />;
-  }
 
   if (isAuthenticated && isAdmin && !isBranchUser) {
     return <Navigate to="/admin" replace />;
@@ -58,8 +49,6 @@ export default function Login({ mode = "sube" }) {
   }
 
   const rejectWrongAccount = (account) => {
-    if (mode === "istesalat" && !isProductionAccount(account)) return t(COPY.istesalat.wrong);
-    if (mode === "sube" && isProductionAccount(account)) return t(COPY.sube.wrong);
     if (mode === "kasiyer" && !isKasiyerAccount(account)) return t(COPY.kasiyer.wrong);
     if (mode === "persenol" && isKasiyerAccount(account)) return t(COPY.persenol.wrong);
     return "";

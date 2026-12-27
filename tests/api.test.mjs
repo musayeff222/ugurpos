@@ -120,85 +120,17 @@ test("inactive staff sessions are rejected immediately",async()=>{
   assert.equal((await request("/products",{token:staff})).status,401);
 });
 
-let productionBranch, productionToken, salesBranch;
-test("admin creates isolated sales and production branches", async () => {
-  for (const [kind,email] of [["production","prod-test@example.com"],["sales","sales-test@example.com"]]) {
+let salesBranch;
+test("sales branch can log in and load its catalog ingredients", async () => {
+    const kind="sales", email="sales-test@example.com";
     const created = await request("/admin/branches",{token:admin,body:{name:"Test "+kind,email,password,kind}});
     assert.equal(created.status,201,JSON.stringify(created.data));
     const auth = await request("/auth/branch-login",{body:{email,password}});
     assert.equal(auth.status,200,JSON.stringify(auth.data));
-    if (kind === "production") {
-      productionBranch=created.data.id;
-      productionToken=auth.data.token;
-    } else {
-      salesBranch=created.data.id;
-      assert.equal((await request("/production/summary",{token:auth.data.token})).status,403);
-    }
-  }
-  assert.equal((await request("/production/summary",{token:productionToken})).status,200);
+    salesBranch=created.data.id;
+    assert.ok(Array.isArray((await request("/admin/catalog/ingredients",{token:admin})).data.catalog));
 });
-test("production duplicate ingredients are aggregated; excessive usage rolls back",async()=>{
-  const token=productionToken;
-  const material=(await request("/production/raw-materials",{token,body:{name:"Test flour",unit:"kq"}})).data.id;
-  const ready=(await request("/production/products",{token,body:{name:"Test prepared"}})).data.id;
-  assert.ok(material && ready);
-  assert.equal((await request("/production/raw-materials/"+material+"/stock",{token,body:{qty:10}})).status,200);
-  const batch=await request("/production/batches",{token,body:{productId:ready,items:[{rawMaterialId:material,qty:3},{rawMaterialId:material,qty:4}]}});
-  assert.equal(batch.status,201,JSON.stringify(batch.data));
-  assert.equal(batch.data.items[0].qty,7);
-  const remaining=()=>Number(db.prepare("SELECT stock FROM raw_materials WHERE id=?").get(material).stock);
-  assert.equal(remaining(),3);
-  for(const items of [[{rawMaterialId:material,qty:2},{rawMaterialId:material,qty:2}],[{rawMaterialId:material,qty:1},{rawMaterialId:material,qty:-1}]]) {
-    assert.equal((await request("/production/batches",{token,body:{productId:ready,items}})).status,400);
-    assert.equal(remaining(),3);
-  }
-  assert.equal((await request("/production/products/"+ready+"/ready",{token,body:{qtyGrams:1000}})).status,200);
-  const sent=await request("/production/transfer",{token,body:{productId:ready,targetBranchId:salesBranch,qtyGrams:600}});
-  assert.equal(sent.status,201,JSON.stringify(sent.data));
-  assert.equal(sent.data.readyStock,400);
-  assert.equal(sent.data.targetStockAfter,600);
-  assert.equal((await request("/production/transfer",{token,body:{productId:ready,targetBranchId:salesBranch,qtyGrams:401}})).status,400);
-});
-test("warehouse transfer preserves stock and rejects inactive destination",async()=>{
-  const token=productionToken;
-  const item=(await request("/production/warehouse",{token,body:{name:"Test boxes",unit:"Adet",stock:10}})).data.id;
-  assert.ok(item);
-  const body={itemId:item,targetBranchId:salesBranch,qty:4};
-  const transferred=await request("/production/warehouse/transfer",{token,body});
-  assert.equal(transferred.status,201,JSON.stringify(transferred.data));
-  assert.equal(transferred.data.warehouseStock,6);
-  assert.equal(transferred.data.targetStockAfter,4);
-  assert.equal((await request("/production/warehouse/transfer",{token,body:{...body,qty:7}})).status,400);
-  db.prepare("UPDATE branches SET active=0 WHERE id=?").run(salesBranch);
-  try {
-    assert.equal((await request("/production/warehouse/transfer",{token,body})).status,404);
-  } finally { db.prepare("UPDATE branches SET active=1 WHERE id=?").run(salesBranch); }
-  assert.equal(Number(db.prepare("SELECT stock FROM production_warehouse WHERE id=?").get(item).stock),6);
-});
-test("accounting balances and supplier debt are accurate; invalid purchases rejected",async()=>{
-  const token=admin, root="/admin/accounting";
-  const a=await request(root+"/kassas",{token,body:{name:"Test A",kind:"nakit",amount:100}});
-  const b=await request(root+"/kassas",{token,body:{name:"Test B",kind:"nakit",amount:0}});
-  assert.equal(a.status,201,JSON.stringify(a.data)); assert.equal(b.status,201);
-  const fromId=a.data.id,toId=b.data.id;
-  assert.equal((await request(root+"/kassas/transfer",{token,body:{fromId,toId,amount:30}})).status,200);
-  assert.equal((await request(root+"/kassas/transfer",{token,body:{fromId,toId,amount:71}})).status,400);
-  const seller=await request(root+"/wholesalers",{token,body:{name:"Test supplier"}});
-  assert.equal(seller.status,201);
-  const wholesalerId=seller.data.id;
-  const body={wholesalerId,paymentType:"borc",lines:[{name:"Test flour",qty:2,buyPrice:10}]};
-  const purchase=await request(root+"/purchases",{token,body});
-  assert.equal(purchase.status,201,JSON.stringify(purchase.data));
-  assert.equal(purchase.data.total,20);
-  assert.equal((await request(root+"/purchases",{token,body:{...body,lines:[{name:"Test flour",qty:1,buyPrice:-10}]}})).status,400);
-  assert.equal((await request(root+"/debts/pay",{token,body:{wholesalerId,kassaId:fromId,amount:21}})).status,400);
-  assert.equal((await request(root+"/debts/pay",{token,body:{wholesalerId,kassaId:fromId,amount:10}})).status,200);
-  const overview=await request(root,{token}); assert.equal(overview.status,200,JSON.stringify(overview.data));
-  assert.equal(overview.data.kassas.find(x=>x.id===fromId).balance,60);
-  assert.equal(overview.data.kassas.find(x=>x.id===toId).balance,30);
-  assert.equal(overview.data.wholesalers.find(x=>x.id===wholesalerId).debt,10);
-});
-test("QR menu hides production, preserves branch settings and uses server catalog prices",async()=>{
+test("QR menu preserves branch settings and uses server catalog prices",async()=>{
   assert.equal((await request("/admin/qr-menu",{token:admin,method:"PATCH",body:{menuEnabled:true,menuOpenTime:"00:00",menuCloseTime:"00:00"}})).status,200);
   const patch="/admin/qr-menu/branches/"+salesBranch;
   assert.equal((await request(patch,{token:admin,method:"PATCH",body:{menuEnabled:true,menuAcceptOrders:true,menuOpenTime:"00:00",menuCloseTime:"00:00",menuLat:40,menuLng:49}})).status,200);
@@ -207,8 +139,6 @@ test("QR menu hides production, preserves branch settings and uses server catalo
   assert.equal(saved.menu_lat,40); assert.equal(saved.menu_open_time,"00:00");
   const publicMenu=await request("/public/menu");
   assert.equal(publicMenu.status,200);
-  assert.ok(!publicMenu.data.branches.some(b=>b.id===productionBranch));
-  assert.equal((await request("/public/menu/branches/"+productionBranch)).status,404);
   const group=await request("/admin/catalog/groups",{token:admin,body:{name:"Test QR group"}});
   assert.equal(group.status,201);
   const catalog=await request("/admin/catalog/products",{token:admin,body:{name:"Test QR product",groupId:group.data.id,price1:3,price2:3,onSalePage:true}});
@@ -241,35 +171,6 @@ test("QR menu hides production, preserves branch settings and uses server catalo
   assert.equal((await request("/admin/qr-menu",{token:admin,method:"PATCH",body:{menuEnabled:true,menuTitle:"Test menu"}})).status,200);
   assert.equal((await request("/public/menu/branches/"+salesBranch)).status,404);
 });
-test("employee account can enter own panel but is blocked immediately by admin",async()=>{
-  const person=await request("/admin/eleman/people",{token:admin,body:{firstName:"Test",lastName:"Employee",login:"employee_test",password}});
-  assert.equal(person.status,201,JSON.stringify(person.data));
-  const login=await request("/auth/eleman-login",{body:{login:"employee_test",password}});
-  assert.equal(login.status,200,JSON.stringify(login.data));
-  const token=login.data.token;
-  const overview=await request("/eleman/overview",{token});
-  assert.equal(overview.status,200);
-  const product=overview.data.products[0];
-  assert.ok(product);
-  assert.equal((await request("/admin/eleman/people/"+person.data.id+"/cash",{token:admin,body:{amount:100}})).status,200);
-  const purchase=await request("/eleman/purchases",{token,body:{invoiceUrl:"test-fixture",lines:[{productId:product.id,unit:product.unit,qty:5,price:2}]}});
-  assert.equal(purchase.status,201,JSON.stringify(purchase.data));
-  const franchise=await request("/admin/branches",{token:admin,body:{name:"Test franchise",kind:"franchise",email:"franchise-test@example.com",password}});
-  assert.equal(franchise.status,201,JSON.stringify(franchise.data));
-  const line={productId:product.id,unit:product.unit,qty:3,price:3};
-  const delivery=await request("/eleman/deliveries",{token,body:{branchId:franchise.data.id,payType:"debt",lines:[line,line]}});
-  assert.equal(delivery.status,400);
-  const after=await request("/eleman/overview",{token});
-  assert.equal(after.data.products.find(p=>p.id===product.id).stock,5);
-  const valid=await request("/eleman/deliveries",{token,body:{branchId:franchise.data.id,payType:"debt",lines:[line]}});
-  assert.equal(valid.status,201,JSON.stringify(valid.data));
-  const final=await request("/eleman/overview",{token});
-  assert.equal(final.data.products.find(p=>p.id===product.id).stock,2);
-  assert.equal((await request("/admin/accounting",{token})).status,403);
-  assert.equal((await request("/admin/eleman/people/"+person.data.id+"/block",{token:admin,body:{}})).status,200);
-  assert.equal((await request("/eleman/overview",{token})).status,401);
-});
-
 test("franchise application writes a database-compatible timestamp", async () => {
   const res=await request("/public/franchise-apply",{body:{name:"Test applicant",phone:"000000000",city:"Test city",budget:"40-60"}});
   assert.equal(res.status,200,JSON.stringify(res.data));
@@ -330,4 +231,31 @@ test("failed refund line rolls back the sale and restored stock",async()=>{
     assert.equal(result.status,500);
     assert.deepEqual([stock(),count()],before);
   } finally { db.prepare=original; }
+});
+
+test("removed modules leave no tables in a fresh database and no working routes", async () => {
+  const tables=db.prepare(testMysql
+    ? "SELECT table_name AS name FROM information_schema.tables WHERE table_schema=DATABASE()"
+    : "SELECT name FROM sqlite_master WHERE type='table'").all();
+  assert.deepEqual(tables.filter(t=>/^(eleman_|account_|production_|raw_material)/.test(t.name)),[]);
+  for (const route of ["/admin/accounting","/admin/eleman/people","/production/summary","/eleman/overview","/admin/catalog/production-ingredients"]) {
+    const res=await fetch(base+route,{headers:{Authorization:"Bearer "+admin}});
+    assert.equal(res.status,404,route);
+  }
+});
+
+test("retired branch kinds cannot be created or used as sales branches",async()=>{
+  const email="retired@example.com";
+  const body={name:"Archived",kind:"production",email,password};
+  assert.equal((await request("/admin/branches",{token:admin,body})).status,400);
+  const created=await request("/admin/branches",{token:admin,body:{...body,kind:"sales"}});
+  assert.equal(created.status,201);
+  const id=created.data.id;
+  const auth=await request("/auth/branch-login",{body:{email,password}});
+  assert.equal(auth.status,200);
+  db.prepare("UPDATE branches SET kind=? WHERE id=?").run("production",id);
+  assert.equal((await request("/auth/branch-login",{body:{email,password}})).status,401);
+  assert.equal((await request("/state",{token:auth.data.token})).status,401);
+  assert.ok(!(await request("/admin/branches",{token:admin})).data.some(b=>b.id===id));
+  assert.equal(db.prepare("SELECT kind FROM branches WHERE id=?").get(id).kind,"production");
 });

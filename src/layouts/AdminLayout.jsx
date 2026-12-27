@@ -16,30 +16,9 @@ const adminNav = [
       { to: "/admin", label: "Ana sayfa", icon: "fa-home", end: true },
       { to: "/admin/branches", label: "Şubeler", icon: "fa-building" },
       { to: "/admin/franchise", label: "Franchise", icon: "fa-handshake-o" },
-      { to: "/admin/istehsalat", label: "İstehsalat", icon: "fa-industry" },
       { to: "/admin/products", label: "Ürünler", icon: "fa-cube" },
       { to: "/admin/staff", label: "Çalışanlar", icon: "fa-users" },
       { to: "/admin/activity", label: "Aktiviteler", icon: "fa-list-alt", badge: "activity" },
-    ],
-  },
-  {
-    title: "Əlman",
-    icon: "fa-user",
-    items: [
-      { to: "/admin/eleman/anbar", label: "Anbar", icon: "fa-cubes" },
-      { to: "/admin/eleman/list", label: "Əlmanlar", icon: "fa-users" },
-    ],
-  },
-  {
-    title: "Mühasib",
-    icon: "fa-calculator",
-    items: [
-      { to: "/admin/muhasib", label: "Bugün", icon: "fa-calendar", end: true },
-      { to: "/admin/muhasib/alis", label: "Yeni alış", icon: "fa-shopping-basket" },
-      { to: "/admin/muhasib/topdanci", label: "Toptancılar", icon: "fa-truck" },
-      { to: "/admin/muhasib/kasa", label: "Kasalar", icon: "fa-money" },
-      { to: "/admin/muhasib/borc", label: "Borçlar", icon: "fa-book" },
-      { to: "/admin/muhasib/franchise", label: "Franchise borçları", icon: "fa-handshake-o" },
     ],
   },
   {
@@ -72,19 +51,12 @@ const mobileTabs = [
 
 function getBreadcrumb(pathname, pageTitle) {
   if (pathname === "/admin") return ["UgurPOS", "Ana sayfa"];
-  if (pathname.startsWith("/admin/istehsalat/new")) return ["UgurPOS", "İstehsalat", "Yeni kayıt"];
-  if (pathname.startsWith("/admin/istehsalat/")) return ["UgurPOS", "İstehsalat", "Kayıt"];
-  if (pathname.startsWith("/admin/istehsalat")) return ["UgurPOS", "İstehsalat"];
   if (pathname.startsWith("/admin/branches/new")) return ["UgurPOS", "Şubeler", "Yeni kayıt"];
   if (pathname.startsWith("/admin/branches/")) return ["UgurPOS", "Şubeler", "Kayıt"];
   if (pathname.startsWith("/admin/branches")) return ["UgurPOS", "Şubeler"];
   if (pathname.startsWith("/admin/franchise/ekle")) return ["UgurPOS", "Franchise", "Şube ekle"];
   if (pathname.startsWith("/admin/franchise/")) return ["UgurPOS", "Franchise", "Kayıt"];
   if (pathname.startsWith("/admin/franchise")) return ["UgurPOS", "Franchise"];
-  if (pathname.startsWith("/admin/eleman/list")) return ["UgurPOS", "Əlman", "Əlmanlar"];
-  if (pathname.startsWith("/admin/eleman/anbar") || pathname === "/admin/eleman") return ["UgurPOS", "Əlman", "Anbar"];
-  if (/^\/admin\/eleman\/[^/]+\/stok/.test(pathname)) return ["UgurPOS", "Əlman", "Anbar"];
-  if (pathname.startsWith("/admin/eleman/")) return ["UgurPOS", "Əlman", "Əməliyyatlar"];
   return ["UgurPOS", pageTitle];
 }
 
@@ -113,8 +85,6 @@ export default function AdminLayout() {
   });
   const [openGroup, setOpenGroup] = useState(() => {
     const path = location.pathname;
-    if (path.startsWith("/admin/eleman")) return "Əlman";
-    if (path.startsWith("/admin/muhasib")) return "Mühasib";
     if (
       path.startsWith("/admin/cash-reports") ||
       path.startsWith("/admin/payment-methods") ||
@@ -128,20 +98,10 @@ export default function AdminLayout() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
 
-  const muhasibSection = (pathname, search = "") => {
-    const rest = pathname.slice("/admin/muhasib".length).replace(/^\//, "").split("/")[0];
-    return rest || new URLSearchParams(search).get("bolum") || "bugun";
-  };
-
   const isNavActive = (item) =>
-    (item.to.startsWith("/admin/muhasib") &&
-      location.pathname.startsWith("/admin/muhasib") &&
-      muhasibSection(item.to.split("?")[0], item.to.split("?")[1] || "") ===
-        muhasibSection(location.pathname, location.search)) ||
-    (!item.to.startsWith("/admin/muhasib") && location.pathname === item.to) ||
+    location.pathname === item.to ||
     (item.to === "/admin/branches" && location.pathname.startsWith("/admin/branches")) ||
     (item.to === "/admin/franchise" && location.pathname.startsWith("/admin/franchise")) ||
-    (item.to === "/admin/istehsalat" && location.pathname.startsWith("/admin/istehsalat")) ||
     (item.to === "/admin/products" && location.pathname.startsWith("/admin/products")) ||
     (item.to === "/admin/staff" && location.pathname.startsWith("/admin/staff")) ||
     (item.to === "/admin/qr-menu" && location.pathname.startsWith("/admin/qr-menu")) ||
@@ -149,13 +109,7 @@ export default function AdminLayout() {
     (item.to === "/admin/cash-reports" && location.pathname.startsWith("/admin/cash-reports")) ||
     (item.to === "/admin/payment-methods" && location.pathname.startsWith("/admin/payment-methods")) ||
     (item.to === "/admin/settings" && location.pathname.startsWith("/admin/settings")) ||
-    (item.to === "/admin/web" && location.pathname.startsWith("/admin/web")) ||
-    (item.to === "/admin/eleman/anbar" &&
-      (location.pathname === "/admin/eleman" || location.pathname.startsWith("/admin/eleman/anbar"))) ||
-    (item.to === "/admin/eleman/list" &&
-      location.pathname.startsWith("/admin/eleman") &&
-      !location.pathname.startsWith("/admin/eleman/anbar") &&
-      location.pathname !== "/admin/eleman");
+    (item.to === "/admin/web" && location.pathname.startsWith("/admin/web"));
 
   useEffect(() => {
     setMenuOpen(false);
@@ -208,9 +162,7 @@ export default function AdminLayout() {
   const activeItem = flatNav.find((item) => isNavActive(item));
   const pageTitle =
     activeItem?.label ||
-    (location.pathname.includes("/istehsalat/new")
-      ? "Yeni istehsalat"
-      : location.pathname.includes("/franchise/ekle")
+    (location.pathname.includes("/franchise/ekle")
         ? "Şube ekle"
         : location.pathname.includes("/branches/new")
           ? "Yeni şube"
@@ -225,14 +177,10 @@ export default function AdminLayout() {
         ? "/admin/activity"
         : "/admin/activity";
 
-  const searchTarget = location.pathname.startsWith("/admin/istehsalat")
-    ? "/admin/istehsalat"
-    : location.pathname.startsWith("/admin/franchise")
+  const searchTarget = location.pathname.startsWith("/admin/franchise")
       ? "/admin/franchise"
       : "/admin/branches";
-  const createHref = location.pathname.startsWith("/admin/istehsalat")
-    ? "/admin/istehsalat/new"
-    : location.pathname.startsWith("/admin/franchise")
+  const createHref = location.pathname.startsWith("/admin/franchise")
       ? "/admin/franchise/ekle"
       : "/admin/branches/new";
 
@@ -393,7 +341,7 @@ export default function AdminLayout() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Şube, istehsalat, e-posta..."
+              placeholder="Şube, e-posta..."
               autoFocus
             />
             <button type="submit" className="btn btn-primary btn-sm">
@@ -423,7 +371,7 @@ export default function AdminLayout() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Şube, istehsalat, e-posta..."
+              placeholder="Şube, e-posta..."
             />
           </form>
           <div className="erp-topbar__right">

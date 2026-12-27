@@ -34,19 +34,7 @@ export function signBranchToken(branch, firmName) {
     branchNo: branch.code ? String(parseInt(branch.code, 10) || branch.code) : "",
     role: "branch",
     loginType: "branch",
-    branchKind: branch.kind === "production" ? "production" : "sales",
-  });
-}
-
-export function signElemanToken(person) {
-  return signToken({
-    id: `eleman_${person.id}`,
-    email: person.login,
-    firmId: person.firm_id,
-    elemanId: person.id,
-    staffName: `${person.first_name || ""} ${person.last_name || ""}`.trim(),
-    role: "eleman",
-    loginType: "eleman",
+    branchKind: "sales",
   });
 }
 
@@ -90,15 +78,13 @@ export function authMiddleware(req, res, next) {
     if (user.role === "admin") {
       if (!db.prepare("SELECT id FROM users WHERE id = ? AND firm_id = ? AND role = 'admin'").get(user.id, user.firmId)) throw new Error("Account disabled");
     } else if (user.role === "branch" || user.role === "sync" || user.role === "staff") {
-      if (!db.prepare("SELECT id FROM branches WHERE id = ? AND firm_id = ? AND active = 1").get(user.branchId, user.firmId)) throw new Error("Branch disabled");
+      if (!db.prepare("SELECT id FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ? AND firm_id = ? AND active = 1").get(user.branchId, user.firmId)) throw new Error("Branch disabled");
       if (user.role === "staff") {
         const staff = db.prepare("SELECT * FROM staff WHERE id = ? AND branch_id = ? AND active = 1").get(user.staffId, user.branchId);
         if (!staff) throw new Error("Staff disabled");
         user.staffRole = staff.role;
         user.canCashExpense = !!staff.can_cash_expense;
       }
-    } else if (user.role === "eleman") {
-      if (!db.prepare("SELECT id FROM eleman_people WHERE id = ? AND firm_id = ? AND blocked = 0").get(user.elemanId, user.firmId)) throw new Error("Account disabled");
     } else {
       throw new Error("Unknown role");
     }

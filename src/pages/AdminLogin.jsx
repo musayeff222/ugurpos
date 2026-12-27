@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import DesktopQuitButton from "../components/DesktopQuitButton";
 import { useAuth } from "../context/AuthContext";
-import { getPostLoginPath, isElemanAccount } from "../utils/authRedirect";
+import { getPostLoginPath } from "../utils/authRedirect";
 import "../styles/login.css";
 import "../styles/admin.css";
 
@@ -15,9 +15,6 @@ export default function AdminLogin() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
-  if (isAuthenticated && isElemanAccount(user)) {
-    return <Navigate to="/eleman" replace />;
-  }
 
   if (isAuthenticated && isAdmin) {
     return <Navigate to="/admin" replace />;

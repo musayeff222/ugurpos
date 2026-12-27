@@ -62,14 +62,12 @@ async function toggle(page, name) {
 try {
   const admin = await api("/auth/login",{email:"admin@ugurpos.az",password});
   const accounts = {};
-  for(const kind of ["production","sales"]){
+  for(const kind of ["sales"]){
     const email = kind+"@example.com";
     await api("/admin/branches",{name:"Test "+kind,email,password,kind},admin.token);
     accounts[kind] = await api("/auth/branch-login",{email,password});
   }
-  await api("/admin/eleman/people",{firstName:"Test",lastName:"Employee",login:"employee_test",password},admin.token);
-  const employee = await api("/auth/eleman-login",{login:"employee_test",password});
-  browser = await chromium.launch({headless:true});
+  browser = await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH || undefined});
   for(const width of [1440,390,320]){
     const context = await contextFor(admin,width);
     const page = await visit(context,"/admin",".admin-shell","admin-"+width);
@@ -80,7 +78,7 @@ try {
     await page.locator('button[aria-label="Yeni dizayna keç"]:visible').first().click();
     await toggle(page,"admin-"+width);
     await page.close();
-    for(const [route,name] of [["/admin/branches","branches"],["/admin/products","catalog"],["/admin/muhasib","accounting"],["/admin/qr-menu","qr"]]){
+    for(const [route,name] of [["/admin/branches","branches"],["/admin/products","catalog"],["/admin/staff","staff"],["/admin/qr-menu","qr"]]){
       await (await visit(context,route,".admin-shell",name+"-"+width)).close();
     }
     await context.close();
@@ -89,16 +87,14 @@ try {
     await toggle(loginPage,"login-"+width);
     await login.close();
     for (const [account,route,selector,name] of [
-      [accounts.production,"/istehsalat/anbar",".production-shell","production"],
       [accounts.sales,"/sales",".dzy-sales","sales"],
-      [employee,"/eleman/ana-ekran",".el-shell","employee"]
     ]) {
       const ctx=await contextFor(account,width);
       await (await visit(ctx,route,selector,name+"-"+width)).close();
       await ctx.close();
     }
   }
-  console.log("Design smoke passed: 27 responsive route checks and classic/modern persistence.");
+  console.log("Design smoke passed: 21 responsive route checks and classic/modern persistence.");
 } finally {
   await browser?.close();
   await new Promise(resolve=>server.close(resolve));

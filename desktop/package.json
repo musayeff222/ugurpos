@@ -10,8 +10,7 @@
       "start": "node prepare-app.cjs && electron .",
       "dist": "node prepare-app.cjs && electron-builder --win nsis",
       "dist:sube": "node prepare-app.cjs && electron-builder --win nsis --config builder-sube.json",
-      "dist:admin": "node prepare-app.cjs && electron-builder --win nsis --config builder-admin.json",
-      "dist:istesalat": "node prepare-app.cjs && electron-builder --win nsis --config builder-istesalat.json"
+      "dist:admin": "node prepare-app.cjs && electron-builder --win nsis --config builder-admin.json"
     },
   "devDependencies": {
     "electron": "^36.7.5",

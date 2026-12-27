@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import { getBranchLabel } from "../../utils/branchDisplay";
-import { isFranchiseKind, isProductionKind } from "../../utils/adminPaths";
+import { isFranchiseKind } from "../../utils/adminPaths";
 
 export default function AdminFranchisePick() {
   const navigate = useNavigate();
@@ -18,7 +18,7 @@ export default function AdminFranchisePick() {
   }, []);
 
   const rows = useMemo(
-    () => branches.filter((b) => !isProductionKind(b) && !isFranchiseKind(b)),
+    () => branches.filter((b) => !isFranchiseKind(b)),
     [branches]
   );
 
@@ -26,7 +26,7 @@ export default function AdminFranchisePick() {
     const name = getBranchLabel(branch);
     if (
       !window.confirm(
-        `"${name}" şubesi Franchise'a taşınacak. Şubeler ve gün kapat listesinden çıkarılacak. Devam?`
+        `"${name}" şubesi Franchise'a taşınacak. Şubeler listesinden çıkarılacak. Devam?`
       )
     ) {
       return;

@@ -5,7 +5,7 @@ import { api } from "../../api/client";
 import { getBranchLabel } from "../../utils/branchDisplay";
 import { formatDateTime, formatMoney } from "../../utils/format";
 import { formatStockLabel, isGramUnit, formatGrams } from "../../utils/grams";
-import { adminListPath, adminRecordPath, branchListKind, isFranchiseKind, isProductionKind } from "../../utils/adminPaths";
+import { adminListPath, adminRecordPath, branchListKind, isFranchiseKind } from "../../utils/adminPaths";
 import Modal from "../../components/ui/Modal";
 
 const PAYMENT_LABELS = {
@@ -192,8 +192,7 @@ export default function AdminBranchDetail() {
     try {
       sessionStorage.setItem("ugurpos_admin_last_branch", id);
       const account = await enterBranchAsAdmin(id);
-      const production = account?.branchKind === "production" || branch?.kind === "production";
-      navigate(production ? "/istehsalat/xammaddeler" : "/sales");
+      navigate("/sales");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -232,7 +231,7 @@ export default function AdminBranchDetail() {
     try {
       await api.deleteBranch(id);
       navigate(adminListPath(branchListKind(branch)), {
-        state: { message: isFranchiseKind(branch) ? "Franchise silindi." : isProductionKind(branch) ? "İstehsalat silindi." : "Şube silindi." },
+        state: { message: isFranchiseKind(branch) ? "Franchise silindi." : "Şube silindi." },
       });
     } catch (err) {
       setError(err.message);
@@ -339,11 +338,8 @@ export default function AdminBranchDetail() {
   const soldPieceQty = soldProducts
     .filter((row) => !isGramUnit(row.unit))
     .reduce((sum, row) => sum + (Number(row.qty) || 0), 0);
-  const isProduction = branch?.kind === "production";
   const isFranchise = branch?.kind === "franchise";
-  const visibleTabs = isProduction
-    ? [{ id: "settings", label: "Ayarlar" }]
-    : isFranchise
+  const visibleTabs = isFranchise
       ? TABS.filter((item) => ["stock", "staff", "settings"].includes(item.id))
       : TABS;
   const currentTab = visibleTabs.some((item) => item.id === tab) ? tab : visibleTabs[0]?.id || "settings";
@@ -380,7 +376,7 @@ export default function AdminBranchDetail() {
               <div className="crm-record__id">
                 <span className="crm-avatar crm-avatar--lg">{String(label).slice(0, 2).toUpperCase()}</span>
                 <div>
-                  <p className="crm-object">{isProduction ? "Hesap · İstehsalat" : isFranchise ? "Hesap · Franchise" : "Hesap · Şube"}</p>
+                  <p className="crm-object">{isFranchise ? "Hesap · Franchise" : "Hesap · Şube"}</p>
                   <h2>{label}</h2>
                   <p className="crm-record__meta">
                     {branch.email || "—"}
@@ -403,12 +399,12 @@ export default function AdminBranchDetail() {
                 ) : null}
                 {branch.active && !isFranchise && (
                   <button type="button" className="btn btn-primary btn-sm" onClick={handleEnterPos} disabled={entering}>
-                    {entering ? "..." : isProduction ? "İstehsalata geç" : "Şubeye geç"}
+                    {entering ? "..." : "Şubeye geç"}
                   </button>
                 )}
               </div>
             </div>
-            {!isProduction && !isFranchise && (
+            {!isFranchise && (
             <dl className="crm-highlights">
               <div>
                 <dt>Bugün</dt>
@@ -547,41 +543,6 @@ export default function AdminBranchDetail() {
           {currentTab === "sold" && (
             <section className="erp-panel erp-panel--flush">
               <div className="admin-branch-split">
-                <div className="admin-branch-split__block">
-                  <h3 className="admin-branch-split__title">İstehsalattan gelen</h3>
-                  <div className="admin-table-wrap">
-                    <table className="erp-table">
-                      <thead>
-                        <tr>
-                          <th>Ürün</th>
-                          <th>Gönderilen</th>
-                          <th>Kalan</th>
-                          <th>Satışta çıkan</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(workspace?.productionGrams || []).map((row) => (
-                          <tr key={row.name}>
-                            <td data-label="Ürün">
-                              <strong>{row.name}</strong>
-                            </td>
-                            <td data-label="Gönderilen">{formatStockLabel(row.sentGrams, row.unit || "qram")}</td>
-                            <td data-label="Kalan">{formatStockLabel(row.remainingGrams, row.unit || "qram")}</td>
-                            <td data-label="Satışta çıkan">{formatStockLabel(row.usedGrams, row.unit || "qram")}</td>
-                          </tr>
-                        ))}
-                        {!(workspace?.productionGrams || []).length && (
-                          <tr>
-                            <td colSpan={4} className="erp-table__empty">
-                              Bu şubeye istehsalattan gelen ürün yok.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
                 <div className="admin-branch-split__block">
                   <h3 className="admin-branch-split__title">Satılmış ürünler</h3>
                   <div className="crm-metrics crm-metrics--4">

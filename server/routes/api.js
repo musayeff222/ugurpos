@@ -37,8 +37,6 @@ import { getFirmCurrency } from "../utils/qrMenu.js";
 import {
   adjustRecipeStock,
   productUsesRecipe,
-  clearBranchProductionIncoming,
-  reconcileProductionGramStock,
 } from "../utils/ingredientStock.js";
 import { repairBranchCatalogImages } from "../utils/catalogImage.js";
 
@@ -358,7 +356,6 @@ router.delete("/products", (req, res) => {
         req.branchId
       );
     }
-    clearBranchProductionIncoming(db, req.branchId, row.name);
     try {
       deleteProductImage(req.branchId, row.id);
     } catch {
@@ -538,7 +535,6 @@ router.post("/sales", (req, res) => {
       INSERT INTO sale_items (id, sale_id, product_id, name, qty, price, discount, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const updStock = db.prepare("UPDATE products SET stock = stock - ? WHERE id = ? AND branch_id = ? AND stock >= ?");
-    reconcileProductionGramStock(db, req.branchId);
 
     items.forEach((item) => {
       insItem.run(uid("line"), saleId, item.productId || null, item.name, item.qty, item.price, item.discount || 0, item.note || "");
@@ -654,7 +650,6 @@ router.delete("/sales/:id", (req, res) => {
     const decStock = db.prepare(
       "UPDATE products SET stock = stock - ? WHERE id = ? AND branch_id = ? AND stock >= ?"
     );
-    reconcileProductionGramStock(db, req.branchId);
 
     items.forEach((item) => {
       if (!item.product_id) return;
@@ -703,7 +698,6 @@ router.post("/refunds", (req, res) => {
   const total = -saleTotals(items).subtotal;
   const note = String(req.body.note || "İade").slice(0, 2000);
   const refund = db.transaction(() => {
-    reconcileProductionGramStock(db, req.branchId);
     const updStock = db.prepare("UPDATE products SET stock = stock + ? WHERE id = ? AND branch_id = ?");
     db.prepare(`
       INSERT INTO sales (id, code, created_at, payment_type, customer_id, staff_name, note, discount, discount_type, paid_amount, total, branch_id)

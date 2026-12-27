@@ -3,10 +3,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { formatMoney } from "../../utils/format";
 import { getBranchLabel } from "../../utils/branchDisplay";
-import { adminCreatePath, adminRecordPath, isFranchiseKind, isProductionKind } from "../../utils/adminPaths";
+import { adminCreatePath, adminRecordPath, isFranchiseKind } from "../../utils/adminPaths";
 
 export default function AdminBranches({ kind = "sales" }) {
-  const isProduction = kind === "production";
   const isFranchise = kind === "franchise";
   const [branches, setBranches] = useState([]);
   const [error, setError] = useState("");
@@ -29,11 +28,10 @@ export default function AdminBranches({ kind = "sales" }) {
   const scoped = useMemo(
     () =>
       branches.filter((b) => {
-        if (isProduction) return isProductionKind(b);
         if (isFranchise) return isFranchiseKind(b);
-        return !isProductionKind(b) && !isFranchiseKind(b);
+        return !isFranchiseKind(b);
       }),
-    [branches, isProduction, isFranchise]
+    [branches, isFranchise]
   );
 
   const rows = useMemo(() => {
@@ -74,10 +72,10 @@ export default function AdminBranches({ kind = "sales" }) {
   };
 
   const createTo = adminCreatePath(kind);
-  const listLabel = isProduction ? "İstehsalat" : isFranchise ? "Franchise" : "Şubeler";
-  const createLabel = isProduction ? "Yeni istehsalat" : isFranchise ? "Şube ekle" : "Yeni şube";
-  const emptyCreateLabel = isProduction ? "İlk istehsalatı oluştur" : isFranchise ? "Şube ekle" : "İlk şubeyi oluştur";
-  const showSalesCols = !isProduction && !isFranchise;
+  const listLabel = isFranchise ? "Franchise" : "Şubeler";
+  const createLabel = isFranchise ? "Şube ekle" : "Yeni şube";
+  const emptyCreateLabel = isFranchise ? "Şube ekle" : "İlk şubeyi oluştur";
+  const showSalesCols = !isFranchise;
 
   return (
     <div className="admin-page erp-page">
@@ -109,12 +107,11 @@ export default function AdminBranches({ kind = "sales" }) {
           <table className="erp-table">
             <thead>
               <tr>
-                <th>{isProduction ? "İstehsalat adı" : "Şube adı"}</th>
+                <th>{"Şube adı"}</th>
                 <th>Durum</th>
                 {showSalesCols && <th>Bugünkü ciro</th>}
                 {showSalesCols && <th>Ürün</th>}
                 {showSalesCols && <th>Müşteri</th>}
-                {isProduction && <th>Login</th>}
                 <th></th>
               </tr>
             </thead>
@@ -136,7 +133,6 @@ export default function AdminBranches({ kind = "sales" }) {
                   {showSalesCols && <td>{formatMoney(b.stats?.todayTotal || 0)}</td>}
                   {showSalesCols && <td>{b.stats?.productCount || 0}</td>}
                   {showSalesCols && <td>{b.stats?.customerCount || 0}</td>}
-                  {isProduction && <td>{b.email || "—"}</td>}
                   <td>
                     <Link to={adminRecordPath(b)}>Aç</Link>
                     {isFranchise ? (
@@ -157,7 +153,7 @@ export default function AdminBranches({ kind = "sales" }) {
               ))}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={isProduction ? 4 : isFranchise ? 3 : 6} className="erp-table__empty">
+                  <td colSpan={isFranchise ? 3 : 6} className="erp-table__empty">
                     {scoped.length === 0 ? (
                       <>
                         Kayıt yok. <Link to={createTo}>{emptyCreateLabel}</Link>

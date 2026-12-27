@@ -19,8 +19,6 @@ jobs:
             script: dist:admin
           - profile: Sube
             script: dist:sube
-          - profile: Istesalat
-            script: dist:istesalat
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

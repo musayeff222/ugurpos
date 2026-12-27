@@ -91,26 +91,7 @@ export function setFirmProductIngredients(db, firmProductId, items) {
   }
 }
 
-export function listProductionIngredientNames(db, firmId) {
-  try {
-    return db
-      .prepare(
-        `SELECT DISTINCT pp.name AS name
-         FROM production_products pp
-         INNER JOIN branches b ON b.id = pp.branch_id
-         WHERE b.firm_id = ? AND b.kind = 'production' AND TRIM(pp.name) != ''
-         ORDER BY pp.name`
-      )
-      .all(firmId)
-      .map((row) => row.name);
-  } catch {
-    return [];
-  }
-}
-
-/** Tərkib seçimi: istehsalat + admin kataloq məhsulları. */
 export function listRecipeIngredientOptions(db, firmId) {
-  const production = listProductionIngredientNames(db, firmId);
   let catalog = [];
   try {
     catalog = db
@@ -124,7 +105,7 @@ export function listRecipeIngredientOptions(db, firmId) {
   } catch {
     catalog = [];
   }
-  return { production, catalog };
+  return { catalog };
 }
 
 export function listFirmGroups(db, firmId) {
@@ -138,7 +119,7 @@ function salesBranches(db, firmId) {
   return db
     .prepare(
       `SELECT * FROM branches
-       WHERE firm_id = ? AND (kind IS NULL OR kind != 'production')
+       WHERE firm_id = ? AND COALESCE(kind, 'sales') IN ('sales', 'franchise')
        ORDER BY name`
     )
     .all(firmId);
@@ -267,7 +248,7 @@ function upsertBranchProduct(db, firmId, branchId, firmProduct, branchGroupId) {
 }
 
 export function syncFirmGroupToAllBranches(db, firmId, firmGroup) {
-  const branches = db.prepare("SELECT id FROM branches WHERE firm_id = ?").all(firmId);
+  const branches = db.prepare("SELECT id FROM branches WHERE firm_id = ? AND COALESCE(kind, 'sales') IN ('sales', 'franchise')").all(firmId);
   for (const branch of branches) {
     ensureBranchGroup(db, branch.id, firmGroup);
   }
@@ -312,7 +293,7 @@ export function setFirmProductBranches(db, firmId, firmProductId, branchIds) {
 /** Satış şöbəsində yalnız admin kataloq məhsulları və onların şəkilləri qalır. */
 export function alignBranchWithAdminCatalog(db, branchId) {
   const branch = db.prepare("SELECT * FROM branches WHERE id = ?").get(branchId);
-  if (!branch?.firm_id || String(branch.kind || "") === "production") return;
+  if (!branch?.firm_id || !["sales", "franchise"].includes(branch.kind || "sales")) return;
   const firmId = branch.firm_id;
   const products = db.prepare("SELECT * FROM firm_products WHERE firm_id = ? AND active = 1").all(firmId);
   const keepIds = new Set();
@@ -337,7 +318,7 @@ export function alignBranchWithAdminCatalog(db, branchId) {
 
 export function alignAllSalesBranchesWithAdminCatalog(db) {
   const branches = db
-    .prepare("SELECT id FROM branches WHERE kind IS NULL OR kind != 'production'")
+    .prepare("SELECT id FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise')")
     .all();
   for (const branch of branches) {
     alignBranchWithAdminCatalog(db, branch.id);
@@ -346,7 +327,7 @@ export function alignAllSalesBranchesWithAdminCatalog(db) {
 
 export function syncFirmCatalogToBranch(db, firmId, branchId) {
   const branch = db.prepare("SELECT * FROM branches WHERE id = ? AND firm_id = ?").get(branchId, firmId);
-  if (!branch || branch.kind === "production") return;
+  if (!branch || !["sales", "franchise"].includes(branch.kind || "sales")) return;
   const groups = db.prepare("SELECT * FROM firm_groups WHERE firm_id = ?").all(firmId);
   const groupMap = {};
   for (const group of groups) {

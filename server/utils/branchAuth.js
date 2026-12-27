@@ -30,13 +30,13 @@ function findActiveBranchByLocalPart(db, localPart) {
   const defaultEmail = `${localPart}@${DEFAULT_BRANCH_EMAIL_DOMAIN}`;
   const byDefaultDomain =
     db
-      .prepare("SELECT * FROM branches WHERE LOWER(TRIM(email)) = ? AND active = 1")
+      .prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND LOWER(TRIM(email)) = ? AND active = 1")
       .get(defaultEmail) ||
-    db.prepare("SELECT * FROM branches WHERE email = ? AND active = 1").get(defaultEmail);
+    db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND email = ? AND active = 1").get(defaultEmail);
   if (byDefaultDomain) return byDefaultDomain;
 
   const rows = db
-    .prepare("SELECT * FROM branches WHERE active = 1 AND (LOWER(TRIM(email)) = ? OR LOWER(TRIM(email)) LIKE ?)")
+    .prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND active = 1 AND (LOWER(TRIM(email)) = ? OR LOWER(TRIM(email)) LIKE ?)")
     .all(localPart, `${localPart}@%`);
   const matches = rows.filter((row) => localPartOf(row.email) === localPart);
   return matches.length === 1 ? matches[0] : null;
@@ -48,8 +48,8 @@ export function findActiveBranchByLogin(db, login) {
 
   if (normalized.includes("@")) {
     const exact =
-      db.prepare("SELECT * FROM branches WHERE LOWER(TRIM(email)) = ? AND active = 1").get(normalized) ||
-      db.prepare("SELECT * FROM branches WHERE email = ? AND active = 1").get(normalized);
+      db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND LOWER(TRIM(email)) = ? AND active = 1").get(normalized) ||
+      db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND email = ? AND active = 1").get(normalized);
     if (exact) return exact;
     return null;
   }
@@ -58,7 +58,7 @@ export function findActiveBranchByLogin(db, login) {
 }
 
 export function getNextBranchNumber(db, firmId) {
-  const rows = db.prepare("SELECT code FROM branches WHERE firm_id = ?").all(firmId);
+  const rows = db.prepare("SELECT code FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND firm_id = ?").all(firmId);
   let max = 0;
   for (const row of rows) {
     const n = parseInt(row.code, 10);
@@ -86,7 +86,7 @@ export function validateBranchNo(db, firmId, branchNo, excludeBranchId = null) {
     return { error: "Şube numarası 1–99999 arasında olmalıdır" };
   }
 
-  const rows = db.prepare("SELECT id, code FROM branches WHERE firm_id = ?").all(firmId);
+  const rows = db.prepare("SELECT id, code FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND firm_id = ?").all(firmId);
   for (const row of rows) {
     if (excludeBranchId && row.id === excludeBranchId) continue;
     if (normalizeBranchNo(row.code) === normalized) {

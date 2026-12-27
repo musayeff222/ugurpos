@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { api } from "../../api/client";
 import { adminListPath, adminRecordPath } from "../../utils/adminPaths";
@@ -7,10 +7,7 @@ import { adminListPath, adminRecordPath } from "../../utils/adminPaths";
 export default function AdminBranchCreate() {
   const { refreshBranches } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
-  const [searchParams] = useSearchParams();
-  const isProduction = location.pathname.startsWith("/admin/istehsalat") || searchParams.get("kind") === "production";
-  const listTo = adminListPath(isProduction ? "production" : "sales");
+  const listTo = adminListPath("sales");
   const [form, setForm] = useState({ name: "", email: "", password: "", address: "" });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -19,7 +16,7 @@ export default function AdminBranchCreate() {
     e.preventDefault();
     setError("");
     if (!form.name.trim()) {
-      setError(isProduction ? "İstehsalat adı zorunludur." : "Şube adı zorunludur.");
+      setError("Şube adı zorunludur.");
       return;
     }
     if (!form.email.trim()) {
@@ -34,14 +31,12 @@ export default function AdminBranchCreate() {
     try {
       const created = await api.createBranch({
         ...form,
-        kind: isProduction ? "production" : "sales",
+        kind: "sales",
       });
       await refreshBranches();
       navigate(adminRecordPath(created), {
         state: {
-          message: isProduction
-            ? "İstehsalat oluşturuldu. Login ve parolayla /login üzerinden girilir."
-            : `Şube #${created.branchNo} oluşturuldu.`,
+          message: `Şube #${created.branchNo} oluşturuldu.`,
         },
       });
     } catch (err) {
@@ -55,8 +50,8 @@ export default function AdminBranchCreate() {
     <div className="admin-page erp-page">
       <div className="crm-listbar">
         <div>
-          <h2>{isProduction ? "Yeni istehsalat" : "Yeni şube"}</h2>
-          <span>{isProduction ? "Login + parola ile üretim paneli" : "Şube kaydı · numara otomatik"}</span>
+          <h2>{"Yeni şube"}</h2>
+          <span>{"Şube kaydı · numara otomatik"}</span>
         </div>
         <div className="crm-listbar__tools">
           <Link to={listTo} className="btn btn-default btn-sm">
@@ -70,7 +65,7 @@ export default function AdminBranchCreate() {
       <form className="erp-panel erp-form" onSubmit={handleSubmit}>
         <div className="erp-form-grid">
           <label className="erp-field">
-            <span>{isProduction ? "İstehsalat adı *" : "Şube adı *"}</span>
+            <span>{"Şube adı *"}</span>
             <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
           </label>
           <label className="erp-field">
@@ -90,7 +85,7 @@ export default function AdminBranchCreate() {
               type="password"
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
-              placeholder={isProduction ? "İstehsalat girişi bu parolayla yapılır" : "Şube personeli bu şifreyle girer"}
+              placeholder={"Şube personeli bu şifreyle girer"}
               required
             />
           </label>
@@ -104,7 +99,7 @@ export default function AdminBranchCreate() {
             İptal
           </Link>
           <button type="submit" className="btn btn-success" disabled={saving}>
-            {saving ? "Kaydediliyor..." : isProduction ? "İstehsalat oluştur" : "Şube oluştur"}
+            {saving ? "Kaydediliyor..." : "Şube oluştur"}
           </button>
         </div>
       </form>

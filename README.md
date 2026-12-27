@@ -1,5 +1,5 @@
 # UgurPOS
-React + Express + MySQL/SQLite POS for İstanbul Çiğköfte. Includes branch sales, cashier, inventory, production, accounting, franchise, public menu/orders and Electron desktop builds.
+React + Express + MySQL/SQLite POS for İstanbul Çiğköfte. Includes branch sales, cashier, inventory, franchise, public menu/orders and Electron desktop builds.
 
 ## Local development (Node 22)
 1. Install with `npm ci`.
@@ -15,7 +15,7 @@ React + Express + MySQL/SQLite POS for İstanbul Çiğköfte. Includes branch sa
 - The old built-in weak admin/branch passwords are blocked in production. If a real account still uses one, reset it before rollout with `node scripts/reset-password.mjs admin|branch ACCOUNT_EMAIL` while securely supplying `RESET_ACCOUNT_PASSWORD` in its environment; then remove the temporary env variable. New empty DB requires `BOOTSTRAP_ADMIN_PASSWORD`; no recovery admin will be silently created.
 - Default production startup does not migrate or seed. After backups and staging checks, execute `npm run db:prepare` once in the intended maintenance environment; keep `DB_AUTO_MIGRATE=off` for normal operation. Verify persistent uploads.
 - Hostinger uses Node 22, entry `server.js`, build `npm run build`, start `npm start`.
-- New Windows build: `npm --prefix desktop ci`, `npm run build`, `npm --prefix desktop run dist`. Other profiles: `dist:admin`, `dist:sube`, `dist:istesalat`. Re-login online to provision the encrypted offline vault. Staff can cache their own account; branch login provisions the branch roster. Cached credentials expire after seven days. Unsynced legacy entries without a known branch are retained for manual reconciliation, not blindly replayed.
+- New Windows build: `npm --prefix desktop ci`, `npm run build`, `npm --prefix desktop run dist`. Other profiles: `dist:admin`, `dist:sube`. Re-login online to provision the encrypted offline vault. Staff can cache their own account; branch login provisions the branch roster. Cached credentials expire after seven days. Unsynced legacy entries without a known branch are retained for manual reconciliation, not blindly replayed.
 - Public order tracking now checks the original browser's device identifier; old orders lacking an identifier need support from the branch.
 - Code changes are in a separate hardening branch. Review branch protection / private visibility in GitHub before deploying; changing visibility or settings requires checking hosting access.
 

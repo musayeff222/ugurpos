@@ -4,8 +4,6 @@ import { migrateActivityLog } from "./migrate-activity-log.js";
 import { migrateBusiness } from "./migrate-business.js";
 import { migrateOfflineSync } from "./migrate-offline-sync.js";
 import { migrateFirmCatalog } from "./migrate-firm-catalog.js";
-import { migrateAccounting } from "./migrate-accounting.js";
-import { migrateEleman } from "./migrate-eleman.js";
 import { migrateFranchiseLeads } from "./migrate-franchise-leads.js";
 import { importExistingBranchProducts } from "../utils/firmCatalog.js";
 import { initMysqlSchema } from "./schema-mysql.js";
@@ -20,8 +18,6 @@ export function initSchema(db) {
     migrateBusiness(db);
     migrateOfflineSync(db);
     migrateFirmCatalog(db);
-    migrateAccounting(db);
-    migrateEleman(db);
     migrateFranchiseLeads(db);
     importExistingBranchProducts(db);
     return;
@@ -257,8 +253,6 @@ function initSqliteSchema(db) {
   migrateBusiness(db);
   migrateOfflineSync(db);
   migrateFirmCatalog(db);
-  migrateAccounting(db);
-  migrateEleman(db);
   migrateFranchiseLeads(db);
   importExistingBranchProducts(db);
 }

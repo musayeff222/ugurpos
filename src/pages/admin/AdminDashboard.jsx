@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../../api/client";
 import { formatMoney } from "../../utils/format";
 import { getBranchLabel } from "../../utils/branchDisplay";
-import { adminRecordPath, isFranchiseKind, isProductionKind } from "../../utils/adminPaths";
+import { adminRecordPath, isFranchiseKind } from "../../utils/adminPaths";
 
 const TYPE_LABELS = {
   branch_login: "Giriş",
@@ -33,7 +33,7 @@ export default function AdminDashboard() {
       ]
     : [];
 
-  const salesBranches = (summary?.branches || []).filter((b) => !isProductionKind(b) && !isFranchiseKind(b));
+  const salesBranches = (summary?.branches || []).filter((b) => !isFranchiseKind(b));
 
   return (
     <div className="admin-page erp-page">
@@ -45,9 +45,6 @@ export default function AdminDashboard() {
         <div className="crm-listbar__tools">
           <Link to="/admin/branches" className="btn btn-default btn-sm">
             Şubeler
-          </Link>
-          <Link to="/admin/istehsalat" className="btn btn-default btn-sm">
-            İstehsalat
           </Link>
           <Link to="/admin/branches/new" className="btn btn-primary btn-sm">
             Yeni şube

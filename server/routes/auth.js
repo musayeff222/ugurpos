@@ -3,13 +3,12 @@ import bcrypt from "bcryptjs";
 import { isRetiredPassword, production } from "../utils/securityConfig.js";
 import { getDb } from "../db/index.js";
 import { rowToBranch } from "../db/migrate-branches.js";
-import { signAdminToken, signBranchToken, signElemanToken, signStaffToken, signSyncToken, authMiddleware } from "../middleware/auth.js";
+import { signAdminToken, signBranchToken, signStaffToken, signSyncToken, authMiddleware } from "../middleware/auth.js";
 import { getBranchesForFirm } from "../middleware/branch.js";
 import { verifyBranchPassword, findActiveBranchByLogin } from "../utils/branchAuth.js";
 import { logActivity } from "../utils/activityLog.js";
 import { openStaffShift } from "../utils/staffShifts.js";
 import { getFirmCurrency } from "../utils/qrMenu.js";
-import { findElemanByLogin, publicElemanUser } from "../utils/eleman.js";
 
 const router = Router();
 
@@ -19,7 +18,7 @@ function getFirmName(db, firmId) {
 }
 
 function buildAdminResponse(db, user, branchId) {
-  const branch = db.prepare("SELECT * FROM branches WHERE id = ?").get(branchId);
+  const branch = db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ?").get(branchId);
   const branches = getBranchesForFirm(user.firm_id);
 
   return {
@@ -33,7 +32,7 @@ function buildAdminResponse(db, user, branchId) {
     role: user.role || "admin",
     loginType: "admin",
     currency: getFirmCurrency(db, user.firm_id),
-    branchKind: branch?.kind === "production" ? "production" : "sales",
+    branchKind: "sales",
     branches,
   };
 }
@@ -51,7 +50,7 @@ function buildBranchResponse(db, branch) {
     role: "branch",
     loginType: "branch",
     currency: getFirmCurrency(db, branch.firm_id),
-    branchKind: branch.kind === "production" ? "production" : "sales",
+    branchKind: "sales",
     branches: [rowToBranch(branch)],
   };
 }
@@ -91,8 +90,8 @@ router.post("/login", (req, res) => {
   }
 
   const branchId =
-    user.branch_id ||
-    db.prepare("SELECT id FROM branches WHERE firm_id = ? AND active = 1 ORDER BY name LIMIT 1").get(user.firm_id)?.id;
+    db.prepare("SELECT id FROM branches WHERE id = ? AND firm_id = ? AND active = 1 AND COALESCE(kind, 'sales') IN ('sales', 'franchise')").get(user.branch_id || "", user.firm_id)?.id ||
+    db.prepare("SELECT id FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND firm_id = ? AND active = 1 ORDER BY name LIMIT 1").get(user.firm_id)?.id;
 
   const token = signAdminToken(user, branchId);
   logActivity(db, {
@@ -134,23 +133,6 @@ router.post("/branch-login", (req, res) => {
     token,
     user: buildBranchResponse(db, branch),
   });
-});
-
-router.post("/eleman-login", (req, res) => {
-  const { login, password } = req.body || {};
-  try {
-    const db = getDb();
-    const person = findElemanByLogin(db, login, password);
-    const firmName = getFirmName(db, person.firm_id);
-    const token = signElemanToken(person);
-    res.json({
-      token,
-      user: publicElemanUser(person, firmName, getFirmCurrency(db, person.firm_id)),
-    });
-  } catch (err) {
-    const status = err.message === "Invalid credentials" || err.message === "Bu hesab bloklanıb" ? 401 : 400;
-    res.status(status).json({ error: err.message });
-  }
 });
 
 router.get("/staff-for-login", (req, res) => {
@@ -207,7 +189,7 @@ router.post("/staff-login", (req, res) => {
     return res.status(401).json({ error: "Invalid credentials" });
   }
 
-  const branch = db.prepare("SELECT * FROM branches WHERE id = ? AND active = 1").get(staff.branch_id);
+  const branch = db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ? AND active = 1").get(staff.branch_id);
   if (!branch) return res.status(403).json({ error: "Şube aktif değil" });
 
   const firmName = getFirmName(db, branch.firm_id);
@@ -245,7 +227,7 @@ router.get("/offline-staff", authMiddleware, (req, res) => {
   if (!branchId) return res.status(403).json({ error: "Şube seçimi gerekli" });
 
   const db = getDb();
-  const branch = db.prepare("SELECT * FROM branches WHERE id = ? AND active = 1").get(branchId);
+  const branch = db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ? AND active = 1").get(branchId);
   if (!branch || (req.user.firmId && branch.firm_id !== req.user.firmId)) {
     return res.status(404).json({ error: "Filial tapılmadı" });
   }
@@ -273,7 +255,7 @@ router.get("/offline-staff", authMiddleware, (req, res) => {
       branchNo: branch.code ? String(parseInt(branch.code, 10) || branch.code) : "",
       email: branch.email || "",
       currency: getFirmCurrency(db, branch.firm_id),
-      kind: branch.kind === "production" ? "production" : "sales",
+      kind: "sales",
     },
     staff: rows.map((row) => ({
       id: row.id,
@@ -292,7 +274,7 @@ router.get("/me", authMiddleware, (req, res) => {
 
   if (req.user.loginType === "staff" || req.user.role === "staff") {
     const staff = db.prepare("SELECT * FROM staff WHERE id = ?").get(req.user.staffId);
-    const branch = db.prepare("SELECT * FROM branches WHERE id = ?").get(req.user.branchId);
+    const branch = db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ?").get(req.user.branchId);
     if (!staff || !branch) return res.status(404).json({ error: "Staff not found" });
     return res.json({
       user: {
@@ -304,7 +286,7 @@ router.get("/me", authMiddleware, (req, res) => {
   }
 
   if (req.user.loginType === "branch" || req.user.role === "branch") {
-    const branch = db.prepare("SELECT * FROM branches WHERE id = ?").get(req.user.branchId);
+    const branch = db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ?").get(req.user.branchId);
     if (!branch) return res.status(404).json({ error: "Branch not found" });
     return res.json({ user: buildBranchResponse(db, branch) });
   }
@@ -323,7 +305,7 @@ router.get("/branches", authMiddleware, (req, res) => {
   const db = getDb();
 
   if (req.user.role === "branch" || req.user.role === "staff" || req.user.impersonating) {
-    const branch = db.prepare("SELECT * FROM branches WHERE id = ?").get(req.user.branchId);
+    const branch = db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ?").get(req.user.branchId);
     return res.json(branch ? [rowToBranch(branch)] : []);
   }
 

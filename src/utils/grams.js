@@ -35,7 +35,7 @@ function gramRank(product) {
   return product?.firmProductId ? 1 : 0;
 }
 
-/** Növbədə satılan və anbarda qalan istehsalat çəkisi. */
+/** Növbədə satılan və anbarda qalan məhsul çəkisi. */
 export function shiftGramBalances(products, sales) {
   const list = products || [];
   const byId = new Map(list.map((product) => [product.id, product]));

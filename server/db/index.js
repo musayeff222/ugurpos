@@ -113,7 +113,7 @@ function ensureAdminCatalogOnBranches(database) {
 function ensureDefaultExpenseTypes(database) {
   try {
     const required = ["Kira", "Elektrik", "Personel Maaşı", "Masraf"];
-    const branches = database.prepare("SELECT id FROM branches").all();
+    const branches = database.prepare("SELECT id FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise')").all();
     const hasType = database.prepare("SELECT id FROM expense_types WHERE branch_id = ? AND name = ? LIMIT 1");
     const insertType = database.prepare("INSERT INTO expense_types (id, name, branch_id) VALUES (?, ?, ?)");
     branches.forEach((branch) => {

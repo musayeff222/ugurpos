@@ -170,7 +170,7 @@ export function rowToQrOrder(row, items = []) {
 export function getBranchForFirmMenu(db, firmId, branchId) {
   return db
     .prepare(
-      "SELECT * FROM branches WHERE id = ? AND firm_id = ? AND active = 1 AND menu_enabled = 1 AND (kind IS NULL OR kind != 'production')"
+      "SELECT * FROM branches WHERE id = ? AND firm_id = ? AND active = 1 AND menu_enabled = 1 AND COALESCE(kind, 'sales') IN ('sales', 'franchise')"
     )
     .get(branchId, firmId);
 }
