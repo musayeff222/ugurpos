@@ -7,6 +7,7 @@ import { api } from "../api/client";
 import { isNetworkError } from "../offline/network";
 import { enqueueShiftClose } from "../offline/staffRoster";
 import Modal from "../components/ui/Modal";
+import DesignSwitch from "../components/DesignSwitch";
 import CashExpenseModal from "../components/CashExpenseModal";
 import StaffLoginForm from "../components/StaffLoginForm";
 import { navigation } from "../data/navigation";
@@ -901,6 +902,7 @@ export default function Sales() {
               </button>
             </div>
             <div className="dzy-terminal-menu__body">
+            <div className="ugur-terminal-design"><DesignSwitch /></div>
             {isBranchSession && (
               <div className="dzy-terminal-menu__staff-login">
                 <span>{t("login.staffFromBranch")}</span>

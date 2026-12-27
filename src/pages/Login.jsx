@@ -1,3 +1,4 @@
+import DesignSwitch from "../components/DesignSwitch";
 import { useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import DesktopQuitButton from "../components/DesktopQuitButton";
@@ -100,6 +101,7 @@ export default function Login({ mode = "sube" }) {
   return (
     <div className="login-page">
       <div className="login-lang-bar">
+        <DesignSwitch />
         <LanguageSwitcher compact />
       </div>
       <div className="login-container">

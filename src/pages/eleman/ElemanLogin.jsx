@@ -1,3 +1,4 @@
+import DesignSwitch from "../../components/DesignSwitch";
 import { useEffect, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
@@ -57,6 +58,7 @@ export default function ElemanLogin() {
     <div className="el-login">
       <div className="el-login__glow" aria-hidden />
       <form className="el-login__card" onSubmit={handleSubmit}>
+        <div className="ugur-login-design"><DesignSwitch /></div>
         <img className="el-login__logo" src="/icons/cigkofte-192.png" alt="İstanbul Çiğköfte" />
         <p className="el-login__kicker">İstanbul Çiğköfte</p>
         <h1>{t("login.title")}</h1>

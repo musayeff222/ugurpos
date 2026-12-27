@@ -1,3 +1,4 @@
+import DesignSwitch from "../components/DesignSwitch";
 import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -70,6 +71,7 @@ export default function ElemanLayout() {
             <small>{t("role")}</small>
           </span>
         </Link>
+        <DesignSwitch compact />
       </header>
 
       {menuOpen ? (

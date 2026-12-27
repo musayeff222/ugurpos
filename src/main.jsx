@@ -10,6 +10,10 @@ import { OfflineProvider } from "./offline/OfflineContext";
 import { StoreProvider } from "./store/StoreContext";
 import "./styles/global.css";
 import "./styles/forms.css";
+import "./styles/design-modern.css";
+import { applyDesign, readDesign } from "./utils/designPreference";
+
+applyDesign(readDesign());
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").catch(() => {});

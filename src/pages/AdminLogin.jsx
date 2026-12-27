@@ -1,3 +1,4 @@
+import DesignSwitch from "../components/DesignSwitch";
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import DesktopQuitButton from "../components/DesktopQuitButton";
@@ -49,6 +50,7 @@ export default function AdminLogin() {
   return (
     <div className="crm-login">
       <form onSubmit={handleSubmit}>
+        <div className="ugur-login-design"><DesignSwitch /></div>
         <div className="erp-brand crm-login__brand">
           <img className="erp-brand__mark" src="/icons/cigkofte-192.png" alt="İstanbul Çiğköfte" />
           <div>

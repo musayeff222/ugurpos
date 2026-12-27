@@ -1,3 +1,4 @@
+import DesignSwitch from "./DesignSwitch";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -44,6 +45,7 @@ export default function Topbar({ menuOpen, onMenuToggle }) {
         </div>
 
         <div className="infobar">
+          <DesignSwitch compact />
           <SyncStatus />
           <LanguageSwitcher compact />
           {isOnline && (

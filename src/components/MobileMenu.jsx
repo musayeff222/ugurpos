@@ -1,3 +1,4 @@
+import DesignSwitch from "./DesignSwitch";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useWebOrders } from "../context/WebOrdersContext";
@@ -43,6 +44,7 @@ export default function MobileMenu({ overlay = false, onClose }) {
           )}
           <h1 className="mobile-hero-title">UgurPOS</h1>
           <div className="mobile-hero-actions">
+            <DesignSwitch compact />
             <Link to="/profile" className="mobile-hero-icon-btn" onClick={onClose}>
               <i className="fa fa-user-circle-o" />
             </Link>

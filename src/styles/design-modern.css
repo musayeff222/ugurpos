@@ -1,0 +1,144 @@
+/* 1.4 preview — all visual overrides are scoped. Classic retains original CSS.
+   Screen-only: receipt and label printing are deliberately unchanged. */
+@media screen {
+  .ugur-design-switch {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    min-height: 36px; min-width: 36px; padding: 7px 10px; border: 1px solid #d7e0dc;
+    border-radius: 9px; background: #fff; color: #24483c; cursor: pointer;
+    font-size: 12px; font-weight: 650; white-space: nowrap; flex-shrink: 0;
+  }
+  .ugur-design-switch--compact { width: 36px; padding: 6px; }
+  .ugur-design-switch:hover { background: #edf5f0; }
+  .ugur-design-switch:focus-visible { outline: 3px solid #0e8b69; outline-offset: 2px; }
+  .ugur-terminal-design { padding: 8px 12px; }
+  .ugur-terminal-design .ugur-design-switch { width: 100%; }
+  .ugur-login-design { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+  .login-lang-bar { gap: 8px; flex-wrap: wrap; }
+  .prod-sidebar__foot .ugur-design-switch { margin-bottom: 8px; width: 100%; }
+  .el-top .ugur-design-switch, .mobile-hero .ugur-design-switch { background: rgba(255,255,255,.13); color: white; border-color: rgba(255,255,255,.28); }
+  .mobile-hero .ugur-design-switch { width: 36px; }
+  @media(max-width: 400px) {
+    .mobile-hero-top { grid-template-columns: 28px minmax(0,1fr) auto; gap: 4px; }
+    .mobile-hero-actions { gap: 1px; }
+    .mobile-hero-actions .mobile-hero-icon-btn { width: 30px; }
+    .mobile-hero-title { font-size: 16px; }
+    .admin-mobile-header__actions { gap: 2px; }
+    .admin-mobile-header__actions .admin-icon-btn { width: 34px; height: 34px; }
+  }
+
+  html[data-ugur-design="modern"] {
+    --ugur-ink: #17342c;
+    --ugur-muted: #52675e;
+    --ugur-bg: #f1f5f2;
+    --ugur-surface: #fff;
+    --ugur-border: #dce6df;
+    --ugur-green: #176b50;
+    --ugur-green-dark: #104a38;
+    --ugur-navy: #142f29;
+    --ugur-gold: #b86b23;
+    --ugur-radius: 12px;
+    --ugur-shadow: 0 4px 16px rgba(20,47,41,.055);
+  }
+  html[data-ugur-design="modern"] :is(.admin-shell,.app-shell,.production-shell,.el-shell) {
+    background: var(--ugur-bg); color: var(--ugur-ink); font-variant-numeric: tabular-nums;
+  }
+  html[data-ugur-design="modern"] :is(.erp-sidebar,.admin-drawer,.leftbar,.prod-sidebar) {
+    background: var(--ugur-navy); color: #f5faf7;
+  }
+  html[data-ugur-design="modern"] :is(.erp-sidebar,.prod-sidebar) { border-right: 1px solid #28463c; }
+  html[data-ugur-design="modern"] :is(.erp-nav a,.erp-nav-parent,.prod-nav a,.vertical-menu a,.nav-parent) { color: #c9dcd2; }
+  html[data-ugur-design="modern"] :is(.erp-nav a.active,.prod-nav a.active,.vertical-menu a.active) {
+    background: #246b52; color: #fff; border-color: #8bd5ad;
+  }
+  html[data-ugur-design="modern"] .erp-nav :is(a:hover,.erp-nav-parent:hover,.erp-nav-parent.is-current,.erp-nav-parent.is-open) { background: #244a3e; color: #fff; }
+  html[data-ugur-design="modern"] :is(.erp-nav a,.erp-nav-parent) { border-radius: 7px; }
+  html[data-ugur-design="modern"] :is(.erp-brand span,.prod-user small) { color: #b5d4c4; }
+  html[data-ugur-design="modern"] :is(.erp-avatar,.prod-user__avatar) { background: var(--ugur-green); color: #fff; }
+  html[data-ugur-design="modern"] :is(.erp-topbar,.topbar,.admin-mobile-header,.prod-mobile-bar) {
+    background: #fff; border-color: var(--ugur-border); box-shadow: 0 2px 8px rgba(20,47,41,.04);
+  }
+  html[data-ugur-design="modern"] :is(.erp-topbar__left h1,.crm-listbar h2,.page-header-bar h1,.prod-hero h1,.el-pagehead h2) { color: var(--ugur-ink); letter-spacing: -.025em; }
+  html[data-ugur-design="modern"] .prod-user > div { min-width: 0; }
+  html[data-ugur-design="modern"] .prod-user strong { overflow-wrap: anywhere; }
+  html[data-ugur-design="modern"] .erp-topbar__left h1 { font-size: 18px; font-weight: 750; }
+  html[data-ugur-design="modern"] :is(.erp-breadcrumb,.crm-listbar span,.erp-field small,.hint-text) { color: var(--ugur-muted); }
+  html[data-ugur-design="modern"] :is(.erp-bell,.erp-sidebar-toggle,.menu-hamburger,.admin-icon-btn,.icon-btn) { border-radius: 9px; }
+  html[data-ugur-design="modern"] .erp-pos-btn { background: var(--ugur-green-dark); border-radius: 8px; }
+  html[data-ugur-design="modern"] .erp-user-chip--top { border-radius: 10px; border-color: var(--ugur-border); }
+  html[data-ugur-design="modern"] .erp-content { padding: 20px 22px 36px; }
+  html[data-ugur-design="modern"] .crm-listbar { margin-bottom: 18px; gap: 12px; }
+  html[data-ugur-design="modern"] .crm-listbar h2 { font-size: 23px; font-weight: 750; }
+  html[data-ugur-design="modern"] .crm-metrics { gap: 12px; margin-bottom: 18px; }
+  html[data-ugur-design="modern"] .crm-metrics article { padding: 15px; border-radius: var(--ugur-radius); border-color: var(--ugur-border); box-shadow: var(--ugur-shadow); min-width: 0; }
+  html[data-ugur-design="modern"] .crm-metrics article strong { font-size: clamp(17px,1.6vw,24px); color: var(--ugur-green-dark); margin: 9px 0 4px; overflow-wrap: anywhere; }
+  html[data-ugur-design="modern"] .crm-metrics article :is(span,small) { color: var(--ugur-muted); font-size: 12px; }
+  html[data-ugur-design="modern"] :is(.erp-panel,.crm-record,.catalog-card,.catalog-form,.admin-branch-card,.prod-card,.prod-product-card,.el-card,.el-tile,.app-shell .card,.admin-shell .card) {
+    border-radius: var(--ugur-radius); border: 1px solid var(--ugur-border); box-shadow: var(--ugur-shadow); background: #fff;
+  }
+  html[data-ugur-design="modern"] :is(.erp-panel__head,.app-shell .card-header,.admin-shell .card-header) { border-color: var(--ugur-border); }
+  html[data-ugur-design="modern"] :is(.erp-panel__head h3,.app-shell .card-header h5,.admin-shell .card-header h5) { color: var(--ugur-ink); font-weight: 720; }
+  html[data-ugur-design="modern"] .erp-table th { background: #eaf1ec; color: #3d5a4e; }
+  html[data-ugur-design="modern"] .erp-table :is(th,td) { border-color: #e5ede8; }
+  html[data-ugur-design="modern"] .erp-table tbody tr:hover { background: #f3f8f4; }
+  html[data-ugur-design="modern"] :is(.erp-table td a,.erp-panel__head a,.catalog-card__body b,.prod-kicker) { color: var(--ugur-green); }
+  html[data-ugur-design="modern"] :is(.admin-shell,.app-shell,.production-shell,.el-shell) :is(.btn,.prod-btn) { border-radius: 8px; }
+  html[data-ugur-design="modern"] :is(.admin-shell,.app-shell,.production-shell,.el-shell) :is(.btn-primary,.btn-success,.prod-btn--primary) { background: var(--ugur-green); border-color: var(--ugur-green); color: #fff; }
+  html[data-ugur-design="modern"] :is(.admin-shell,.app-shell,.production-shell,.el-shell) :is(.btn-primary,.btn-success,.prod-btn--primary):hover { background: var(--ugur-green-dark); }
+  html[data-ugur-design="modern"] :is(.admin-shell,.app-shell,.production-shell,.el-shell) .btn-danger { background: #b43d3d; color: white; }
+  html[data-ugur-design="modern"] :is(.admin-shell,.app-shell,.production-shell,.el-shell) .btn-warning { background: #f8e4bb; color: #6b3b06; }
+  html[data-ugur-design="modern"] :is(.erp-field input,.erp-field select,.erp-field textarea,.app-shell .form-control,.admin-shell .form-control,.app-shell .form-grid input,.app-shell .form-grid select,.crm-global-search,.prod-usage-row input,.el-field input) { border-color: #cddbd2; border-radius: 8px; }
+  html[data-ugur-design="modern"] :is(.admin-shell,.app-shell,.production-shell,.el-shell,.crm-login,.login-page,.el-login) :is(button,a,input,select,textarea):focus-visible { outline: 2px solid #178662; outline-offset: 2px; }
+  html[data-ugur-design="modern"] :is(.admin-shell,.app-shell,.production-shell,.el-shell) button:disabled { cursor: not-allowed; }
+
+  /* Checkout: retain payment semantics, touch layout and all shortcuts. */
+  html[data-ugur-design="modern"] .dzy-sales { background: #e8f0eb; color: var(--ugur-ink); }
+  html[data-ugur-design="modern"] :is(.dzy-sales__top,.dzy-payment-panel,.dzy-cart,.dzy-products,.dzy-paybar) {
+    background: #fff; border-color: var(--ugur-border); border-radius: 12px; box-shadow: var(--ugur-shadow);
+  }
+  html[data-ugur-design="modern"] .dzy-sales__grand-total { border-radius: 10px; background: #143f31; color: white; padding: 8px 14px; }
+  html[data-ugur-design="modern"] .dzy-sales__grand-total span { color: #d6eee0; }
+  html[data-ugur-design="modern"] .dzy-sales__grand-total strong { color: white; font-variant-numeric: tabular-nums; }
+  html[data-ugur-design="modern"] :is(.dzy-sales__search,.dzy-sales__menu-btn,.dzy-sales__icon-btn,.dzy-payment-panel input,.dzy-payment-panel__quick button,.dzy-cart__qty button,.dzy-cart__qty input) { border-radius: 8px; border-color: #cddbd2; }
+  html[data-ugur-design="modern"] :is(.dzy-sales__icon-btn--primary,.dzy-products__categories button.active,.dzy-cart__tabs button.active) { background: var(--ugur-green); color: white; }
+  html[data-ugur-design="modern"] :is(.dzy-cart__head,.dzy-cart__footer,.dzy-cart__table th) { background: #edf4ef; border-color: var(--ugur-border); color: var(--ugur-ink); }
+  html[data-ugur-design="modern"] .dzy-product-card { border-radius: 12px; background: #fff; border-color: #d4e1d8; box-shadow: 0 2px 7px rgba(20,47,41,.05); }
+  html[data-ugur-design="modern"] .dzy-product-card:hover:not(:disabled) { border-color: var(--ugur-green); box-shadow: 0 3px 10px rgba(20,47,41,.12); }
+  html[data-ugur-design="modern"] .dzy-product-card strong { color: var(--ugur-green-dark); font-weight: 800; }
+  html[data-ugur-design="modern"] .dzy-product-card img { border-radius: 8px; }
+  html[data-ugur-design="modern"] .dzy-paybar :is(.dzy-paybar__btn,.dzy-paybar__print) { border-radius: 10px; }
+  html[data-ugur-design="modern"] .dzy-paybar__btn--cash { background: #166b4e; color: #fff; }
+  html[data-ugur-design="modern"] .dzy-paybar__btn--pos { background: #235b93; color: #fff; }
+  html[data-ugur-design="modern"] .dzy-paybar__btn--partial { background: #92541e; color: #fff; }
+  html[data-ugur-design="modern"] .dzy-payment-panel__change { color: var(--ugur-green-dark); }
+
+  html[data-ugur-design="modern"] :is(.mobile-menu-page,.mobile-menu-overlay) { background: var(--ugur-bg); }
+  html[data-ugur-design="modern"] .mobile-hero { background: linear-gradient(150deg,#142f29,#206d52); box-shadow: none; border-radius: 0 0 24px 24px; }
+  html[data-ugur-design="modern"] .mobile-menu-card { background: #fff; border: 1px solid var(--ugur-border); box-shadow: var(--ugur-shadow); border-radius: 12px; }
+  html[data-ugur-design="modern"] .mobile-menu-card-icon { color: var(--ugur-green); }
+  html[data-ugur-design="modern"] .mobile-menu-sales-cta:not(.mobile-menu-sales-cta--secondary) { background: var(--ugur-green); color: white; }
+  html[data-ugur-design="modern"] .el-top { background: var(--ugur-navy); }
+  html[data-ugur-design="modern"] :is(.el-drawer__head,.el-drawer__link.is-on) { background: #e2efe6; color: var(--ugur-green-dark); }
+  html[data-ugur-design="modern"] .el-pagehead b { color: var(--ugur-green-dark); }
+  html[data-ugur-design="modern"] :is(.crm-login,.login-page,.el-login) { background: radial-gradient(ellipse at top left,#d6e9dc,#f2f6f2 62%); }
+  html[data-ugur-design="modern"] :is(.crm-login form,.login-grid,.el-login__card) { border-radius: 18px; border: 1px solid var(--ugur-border); box-shadow: 0 20px 48px rgba(20,47,41,.11); }
+  html[data-ugur-design="modern"] :is(.crm-login .admin-login-btn,.login-page .btn-login,.el-login__submit) { background: var(--ugur-green); border-color: var(--ugur-green); color: white; border-radius: 10px; }
+  html[data-ugur-design="modern"] :is(.login-card h4,.crm-login h1,.el-login__card h1) { color: var(--ugur-ink); }
+  @media (max-width: 1250px) {
+    html[data-ugur-design="modern"] .crm-metrics:not(.crm-metrics--4) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    html[data-ugur-design="modern"] .erp-topbar__right .ugur-design-switch span { display: none; }
+  }
+  @media (max-width: 991px) {
+    html[data-ugur-design="modern"] .admin-topbar--desktop { display: none !important; }
+    html[data-ugur-design="modern"] .erp-content { padding: 14px 12px 82px; }
+    html[data-ugur-design="modern"] .crm-listbar h2 { font-size: 20px; }
+    html[data-ugur-design="modern"] .crm-metrics:not(.crm-metrics--4) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    html[data-ugur-design="modern"] .crm-metrics--4 { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    html[data-ugur-design="modern"] .crm-metrics article { padding: 12px; }
+    html[data-ugur-design="modern"] .crm-metrics article strong { font-size: 19px; }
+    html[data-ugur-design="modern"] .prod-hero { align-items: flex-start; flex-wrap: wrap; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html[data-ugur-design="modern"] :is(.admin-shell,.app-shell,.production-shell,.el-shell) * { transition-duration: .01ms !important; }
+  }
+}
+@media print { .ugur-design-switch { display: none !important; } }
