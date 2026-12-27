@@ -109,3 +109,6 @@ try {
   await getDb().close();
   await fs.rm(dir,{recursive:true,force:true});
 }
+
+// The old backend starts a permanent scheduler. Fixtures are closed above.
+process.exit(0);
