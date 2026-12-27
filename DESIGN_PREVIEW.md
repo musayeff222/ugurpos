@@ -1,7 +1,8 @@
-# UgurPOS 1.4 appearance-only release
-- Production candidate: release/design-only, based on the existing main backend.
-- Exact pre-release source: backup/main-before-design-1.4.
-- Tested complete hardening + design branch: design/ugurpos-1.4; **not** merged into this release because production database backups and environment validation are required.
-- Existing backend is unchanged except the fresh-database migration ordering fix: create eleman_deliveries before checking its columns. Desktop installers and real data are untouched.
-- Classic appearance is available from the appearance switch. Exact source rollback uses the backup branch.
-- Modern CSS is screen-only; print templates and the public customer menu are not intentionally changed.
+# UgurPOS design preview
+- Previous exact source: `backup/design-1.3.0` (ef36d666d2a4724572da9a8ec28a46d614c54344).
+- New interface: `design/ugurpos-1.4`. Main and production are unaffected.
+- The appearance button toggles modern/classic instantly; preference is stored per browser/device using only `ugurpos_design_v1`. The sales terminal exposes the same button inside its menu.
+- Classic disables the modern styling; the new switch itself remains visible. For a byte-for-byte return to the old source, build from the backup branch.
+- Modern styles apply to screen only. Authentication, APIs, data migrations, sales logic, and printer templates are not modified.
+- The public ordering menu is not intentionally redesigned.
+- Browser checks use local disposable data, and do not contact production.

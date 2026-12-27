@@ -480,6 +480,7 @@ function findKassa(db, firmId, id) {
 export function createKassa(db, firmId, body) {
   const name = String(body.name || "").trim();
   const kind = kassaKind(body.kind);
+  if (body.amount != null && (!Number.isFinite(Number(body.amount)) || Number(body.amount) < 0)) throw new Error("Tutar girin");
   const opening = roundMoney(body.amount);
   if (!name) throw new Error("Kasa adı zorunludur");
   if (opening < 0) throw new Error("Tutar girin");
@@ -583,7 +584,11 @@ export function createPurchase(db, firmId, body) {
             .prepare("SELECT id, name FROM firm_products WHERE id = ? AND firm_id = ? AND active = 1")
             .get(line.productId, firmId)
         : null;
-      const qty = num(line.qty);
+      if (line.productId && !product) throw new Error("Ürün bulunamadı");
+      const qty = Number(line.qty);
+      if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(Number(line.buyPrice)) || Number(line.buyPrice) < 0 || line.buyPrice == null || line.buyPrice === "") {
+        throw new Error("Miktar veya alış fiyatı geçersiz");
+      }
       const buyPrice = roundMoney(line.buyPrice);
       return {
         productId: product?.id || null,
@@ -603,10 +608,12 @@ export function createPurchase(db, firmId, body) {
       : db
           .prepare("SELECT id, name, kind FROM account_kassas WHERE firm_id = ? AND kind = ? ORDER BY created_at LIMIT 1")
           .get(firmId, wantedKind);
-    if (!kassa) throw new Error("Ödeme için kasa seçin");
+    if (!kassa || kassa.kind !== wantedKind) throw new Error("Ödeme için uygun kasa seçin");
   }
 
-  const total = roundMoney(lines.reduce((sum, line) => sum + line.qty * line.buyPrice, 0));
+  const rawTotal = lines.reduce((sum, line) => sum + line.qty * line.buyPrice, 0);
+  if (!Number.isFinite(rawTotal)) throw new Error("Tutar geçersiz");
+  const total = roundMoney(rawTotal);
   if (kassa) {
     const balance = kassaBalances(db, firmId).find((row) => row.id === kassa.id)?.balance || 0;
     if (total > balance + 0.001) {

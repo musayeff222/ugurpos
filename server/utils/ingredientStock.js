@@ -257,6 +257,13 @@ function findIngredientStock(db, branchId, name) {
 }
 
 /** Satılan kataloq məhsulunun tərkib qramını şubə stokundan çıxır və ya geri qaytarır. */
+export function productUsesRecipe(db, branchId, productId) {
+  const product = db.prepare("SELECT * FROM products WHERE id = ? AND branch_id = ?").get(productId, branchId);
+  if (!product || isGramUnit(product.unit)) return false;
+  const id = resolveFirmProductId(db, branchId, product);
+  return !!id && listFirmProductIngredients(db, id).length > 0;
+}
+
 export function adjustRecipeStock(db, branchId, soldProductId, saleQty, direction) {
   const qty = Number(saleQty) || 0;
   if (!soldProductId || qty <= 0) return;
@@ -272,7 +279,7 @@ export function adjustRecipeStock(db, branchId, soldProductId, saleQty, directio
 
   const recipes = listFirmProductIngredients(db, firmProductId);
   const deduct = db.prepare(
-    "UPDATE products SET stock = CASE WHEN stock - ? < 0 THEN 0 ELSE stock - ? END WHERE id = ? AND branch_id = ?"
+    "UPDATE products SET stock = stock - ? WHERE id = ? AND branch_id = ? AND stock >= ?"
   );
   const restore = db.prepare("UPDATE products SET stock = stock + ? WHERE id = ? AND branch_id = ?");
 
@@ -280,8 +287,11 @@ export function adjustRecipeStock(db, branchId, soldProductId, saleQty, directio
     const grams = Number(recipe.grams) * qty;
     if (!(grams > 0)) continue;
     const stock = findIngredientStock(db, branchId, recipe.name);
-    if (!stock || stock.id === sold.id) continue;
+    if (!stock) {
+      throw new Error("Stok kifayət deyil: " + recipe.name);
+    }
+    if (stock.id === sold.id) continue;
     if (direction === "restore") restore.run(grams, stock.id, branchId);
-    else deduct.run(grams, grams, stock.id, branchId);
+    else if (!deduct.run(grams, stock.id, branchId, grams).changes) throw new Error("Stok kifayət deyil: " + recipe.name);
   }
 }

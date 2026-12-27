@@ -1127,7 +1127,7 @@ router.get("/qr-menu", (req, res) => {
   const rows = db
     .prepare(`SELECT * FROM branches WHERE firm_id = ? ORDER BY ${SQL.branchOrder()}, name`)
     .all(req.user.firmId)
-    .filter((row) => !isFranchiseBranch(row));
+    .filter((row) => !isFranchiseBranch(row) && normalizeBranchKind(row.kind) !== "production");
 
   const branches = rows.map((row) => {
     const menu = enrichMenuBranch(row, firmRow);
@@ -1201,7 +1201,7 @@ router.patch("/qr-menu", (req, res) => {
       menu_web_config = ?
      WHERE firm_id = ?`
   ).run(
-    menuEnabled === false ? 0 : 1,
+    menuEnabled === false ? 0 : menuEnabled === true ? 1 : firmRow.menu_enabled,
     menuTitle ?? firmRow.menu_title ?? req.user.firmName,
     menuWelcome ?? firmRow.menu_welcome ?? "",
     socialInstagram ?? firmRow.menu_social_instagram ?? "",
@@ -1217,8 +1217,8 @@ router.patch("/qr-menu", (req, res) => {
     req.user.firmId
   );
 
-  if (menuEnabled !== false) {
-    db.prepare("UPDATE branches SET menu_enabled = 1 WHERE firm_id = ? AND active = 1").run(req.user.firmId);
+  if (menuEnabled === true && !firmRow.menu_enabled) {
+    db.prepare("UPDATE branches SET menu_enabled = 1 WHERE firm_id = ? AND active = 1 AND (kind IS NULL OR kind != 'production')").run(req.user.firmId);
   }
 
   res.json({
@@ -1246,10 +1246,10 @@ router.patch("/qr-menu/branches/:id", (req, res) => {
   ).run(
     menuEnabled === true ? 1 : menuEnabled === false ? 0 : branch.menu_enabled,
     menuAcceptOrders === false ? 0 : menuAcceptOrders === true ? 1 : branch.menu_accept_orders,
-    menuLat === null || menuLat === "" ? null : Number(menuLat),
-    menuLng === null || menuLng === "" ? null : Number(menuLng),
-    menuOpenTime?.trim() || null,
-    menuCloseTime?.trim() || null,
+    menuLat === undefined ? branch.menu_lat : menuLat === null || menuLat === "" ? null : Number(menuLat),
+    menuLng === undefined ? branch.menu_lng : menuLng === null || menuLng === "" ? null : Number(menuLng),
+    menuOpenTime === undefined ? branch.menu_open_time : menuOpenTime?.trim() || null,
+    menuCloseTime === undefined ? branch.menu_close_time : menuCloseTime?.trim() || null,
     req.params.id
   );
 
@@ -1350,8 +1350,8 @@ function updateAdminAccount(req, res) {
   if (!nextEmailRaw && !nextPasswordRaw) {
     return res.status(400).json({ error: "Yeni e-posta veya şifre girin" });
   }
-  if (nextPasswordRaw && nextPasswordRaw.length < 6) {
-    return res.status(400).json({ error: "Yeni şifre en az 6 karakter olmalı" });
+  if (nextPasswordRaw && (nextPasswordRaw.length < 12 || Buffer.byteLength(nextPasswordRaw) > 72)) {
+    return res.status(400).json({ error: "Yeni şifre en az 12 karakter ve en fazla 72 bayt olmalı" });
   }
 
   const user = db.prepare("SELECT * FROM users WHERE id = ? AND firm_id = ?").get(req.user.id, req.user.firmId);
@@ -1374,7 +1374,7 @@ function updateAdminAccount(req, res) {
 
   let passwordHash = user.password_hash;
   if (nextPasswordRaw) {
-    passwordHash = bcrypt.hashSync(nextPasswordRaw, 10);
+    passwordHash = bcrypt.hashSync(nextPasswordRaw, 12);
   }
 
   db.prepare("UPDATE users SET email = ?, password_hash = ? WHERE id = ?").run(email, passwordHash, user.id);

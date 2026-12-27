@@ -89,7 +89,7 @@ function sendFirmMenu(db, res, firmRow) {
   const branches = db
     .prepare(
       `SELECT * FROM branches
-       WHERE firm_id = ? AND active = 1 AND menu_enabled = 1
+       WHERE firm_id = ? AND active = 1 AND menu_enabled = 1 AND (kind IS NULL OR kind != 'production')
        ORDER BY ${SQL.branchOrder()}, name`
     )
     .all(firmRow.firm_id)
@@ -152,23 +152,24 @@ function createOrder(db, res, firmRow, branchId, body) {
 
   const { customerName, customerPhone, tableNo, deliveryAddress, note, deliveryLat, deliveryLng, items, deviceId } =
     body;
-  if (!Array.isArray(items) || items.length === 0) {
+  if (!Array.isArray(items) || items.length === 0 || items.length > 100) {
     return res.status(400).json({ error: "Sepet boş" });
   }
-  if (!customerName?.trim()) {
+  if (typeof customerName !== "string" || !customerName.trim() || customerName.length > 200) {
     return res.status(400).json({ error: "Ad soyad gerekli" });
   }
-  if (!customerPhone?.trim()) {
+  if (typeof customerPhone !== "string" || !customerPhone.trim() || customerPhone.length > 40) {
     return res.status(400).json({ error: "Teslimat için telefon gerekli" });
   }
 
-  const address = (deliveryAddress ?? tableNo)?.trim() || "";
+  const address = String(deliveryAddress ?? tableNo ?? "").trim().slice(0, 1000);
   if (!address) {
     return res.status(400).json({ error: "Teslimat adresi gerekli" });
   }
 
   const orderNote = buildDeliveryOrderNote(note, deliveryLat, deliveryLng);
   const safeDeviceId = sanitizeDeviceId(deviceId);
+  if (!safeDeviceId) return res.status(400).json({ error: "Cihaz kimliyi lazımdır" });
 
   const productLookup = db.prepare(
     "SELECT * FROM products WHERE id = ? AND branch_id = ? AND active = 1 AND on_sale_page = 1"
@@ -179,9 +180,11 @@ function createOrder(db, res, firmRow, branchId, body) {
   const lineItems = [];
 
   for (const line of items) {
+    if (!line || typeof line.productId !== "string") return res.status(400).json({ error: "Məhsul düzgün deyil" });
     const product = productLookup.get(line.productId, branch.id);
     if (!product) return res.status(400).json({ error: "Geçersiz ürün" });
-    const qty = Math.max(1, Number(line.qty) || 1);
+    const qty = Number(line.qty);
+    if (!Number.isFinite(qty) || qty < 1 || qty > 1000) return res.status(400).json({ error: "Miqdar düzgün deyil" });
     const price = Number(product.price1) || 0;
     total += qty * price;
     lineItems.push({
@@ -306,6 +309,8 @@ router.post("/menu/:slug/branches/:branchId/orders", (req, res) => {
 
 router.get("/orders/:orderId", (req, res) => {
   const db = getDb();
+  const deviceId = sanitizeDeviceId(req.get("X-Ugurpos-Device"));
+  if (!deviceId || !db.prepare("SELECT id FROM qr_orders WHERE id = ? AND device_id = ?").get(req.params.orderId, deviceId)) return res.status(404).json({ error: "Sipariş bulunamadı" });
   const order = loadQrOrder(db, req.params.orderId);
   if (!order) return res.status(404).json({ error: "Sipariş bulunamadı" });
   res.json(order);
@@ -328,7 +333,8 @@ router.post("/franchise-apply", (req, res) => {
   const firmRow = getDefaultFirmSettings(db);
   const firmId = firmRow?.firm_id || "firm";
   const id = uid("fr");
-  const createdAt = new Date().toISOString();
+  const now = new Date().toISOString();
+  const createdAt = db.dialect === "mysql" ? now.slice(0, 19).replace("T", " ") : now;
 
   db.prepare(
     `INSERT INTO franchise_applications (id, firm_id, name, phone, city, budget, experience, note, created_at)
@@ -361,7 +367,7 @@ router.post("/franchise-apply", (req, res) => {
 
 router.get("/my-orders", (req, res) => {
   const db = getDb();
-  const deviceId = sanitizeDeviceId(req.query.deviceId);
+  const deviceId = sanitizeDeviceId(req.get("X-Ugurpos-Device"));
   if (!deviceId) return res.status(400).json({ error: "Cihaz kimliği gerekli" });
   const orders = listQrOrdersByDevice(db, deviceId, 30);
   res.json({ orders });

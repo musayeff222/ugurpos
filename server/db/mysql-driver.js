@@ -1,19 +1,18 @@
-import mysql from "mysql2/promise";
+import { AsyncLocalStorage } from "node:async_hooks";
+import mysql from "mysql2";
 import deasync from "deasync";
 
-function awaitSync(promise) {
+// Use mysql2's callback API: Promise continuations may not run while a
+// synchronous ESM/module or async continuation is waiting in deasync.
+function awaitCallback(start) {
   let done = false;
   let result;
   let error;
-  promise
-    .then((value) => {
-      result = value;
-      done = true;
-    })
-    .catch((err) => {
-      error = err;
-      done = true;
-    });
+  start((err, value) => {
+    result = value;
+    error = err;
+    done = true;
+  });
   deasync.loopWhile(() => !done);
   if (error) throw error;
   return result;
@@ -23,15 +22,15 @@ function createStatement(executor, sql) {
   const trimmed = sql.trim();
   return {
     get(...params) {
-      const [rows] = awaitSync(executor(trimmed, params));
+      const rows = awaitCallback(cb => executor(trimmed, params, cb));
       return rows[0] || undefined;
     },
     all(...params) {
-      const [rows] = awaitSync(executor(trimmed, params));
+      const rows = awaitCallback(cb => executor(trimmed, params, cb));
       return rows;
     },
     run(...params) {
-      const [result] = awaitSync(executor(trimmed, params));
+      const result = awaitCallback(cb => executor(trimmed, params, cb));
       return {
         changes: result.affectedRows ?? 0,
         lastInsertRowid: result.insertId ?? 0,
@@ -44,14 +43,11 @@ class MysqlDb {
   constructor(pool) {
     this.dialect = "mysql";
     this.pool = pool;
-    this._txConn = null;
+    this._transactions = new AsyncLocalStorage();
   }
 
   _executor() {
-    if (this._txConn) {
-      return (sql, params) => this._txConn.execute(sql, params);
-    }
-    return (sql, params) => this.pool.execute(sql, params);
+    return (sql, params, cb) => (this._transactions.getStore() || this.pool).execute(sql, params, cb);
   }
 
   prepare(sql) {
@@ -63,29 +59,34 @@ class MysqlDb {
       .split(";")
       .map((s) => s.trim())
       .filter(Boolean);
-    const run = this._txConn
-      ? (statement) => awaitSync(this._txConn.query(statement))
-      : (statement) => awaitSync(this.pool.query(statement));
+    const executor = this._transactions.getStore() || this.pool;
+    const run = (statement) => awaitCallback(cb => executor.query(statement, cb));
     for (const statement of statements) {
       run(statement);
     }
   }
 
+  close() {
+    return new Promise((resolve, reject) => this.pool.end(err => err ? reject(err) : resolve()));
+  }
+
   transaction(fn) {
     return (...args) => {
-      const conn = awaitSync(this.pool.getConnection());
-      const previous = this._txConn;
-      this._txConn = conn;
-      awaitSync(conn.beginTransaction());
+      if (this._transactions.getStore()) return fn(...args);
+      const conn = awaitCallback(cb => this.pool.getConnection(cb));
       try {
-        const result = fn(...args);
-        awaitSync(conn.commit());
-        return result;
-      } catch (err) {
-        awaitSync(conn.rollback());
-        throw err;
+        awaitCallback(cb => conn.beginTransaction(cb));
+        return this._transactions.run(conn, () => {
+          try {
+            const result = fn(...args);
+            awaitCallback(cb => conn.commit(cb));
+            return result;
+          } catch (err) {
+            awaitCallback(cb => conn.rollback(cb));
+            throw err;
+          }
+        });
       } finally {
-        this._txConn = previous;
         conn.release();
       }
     };
@@ -109,8 +110,9 @@ export function createMysqlDb(config) {
 
   const db = new MysqlDb(pool);
   try {
-    awaitSync(pool.query("SELECT 1"));
+    awaitCallback(cb => pool.query("SELECT 1", cb));
   } catch (err) {
+    pool.end(() => {});
     if (err.code === "ER_ACCESS_DENIED_ERROR") {
       throw new Error(
         `MySQL erisim reddedildi (${config.user}@${config.host}/${config.database}). ` +

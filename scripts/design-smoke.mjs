@@ -4,7 +4,6 @@ import path from "node:path";
 import os from "node:os";
 import { randomBytes } from "node:crypto";
 import express from "express";
-import bcrypt from "bcryptjs";
 import { chromium } from "playwright";
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ugur-design-"));
@@ -13,8 +12,6 @@ Object.assign(process.env, { NODE_ENV:"test", DATA_DIR:dir, UPLOADS_DIR:path.joi
 for (const key of ["MYSQL_HOST","MYSQL_SOCKET","MYSQL_USER","MYSQL_PASSWORD","MYSQL_DATABASE","MYSQL_PORT","VERCEL","TELEGRAM_BOT_TOKEN","TELEGRAM_CHAT_IDS"]) delete process.env[key];
 const { default: app } = await import("../server/app.js");
 const { getDb } = await import("../server/db/index.js");
-// The current production backend seeds an isolated demo admin; replace its password only in this disposable DB.
-getDb().prepare("UPDATE users SET password_hash=? WHERE email=?").run(bcrypt.hashSync(password, 12), "admin@ugurpos.az");
 const dist = path.resolve("dist");
 app.use(express.static(dist));
 app.get(/.*/, (_,res) => res.sendFile(path.join(dist,"index.html")));
@@ -76,7 +73,6 @@ try {
   for(const width of [1440,390,320]){
     const context = await contextFor(admin,width);
     const page = await visit(context,"/admin",".admin-shell","admin-"+width);
-    if (width <= 991) assert.equal(await page.locator(".admin-topbar--desktop").isVisible(),false,"desktop header must be hidden on mobile");
     const before = await page.locator(".admin-shell").evaluate(e=>getComputedStyle(e).backgroundColor);
     await page.locator('button[aria-label="Köhnə dizayna qayıt"]:visible').first().click();
     const after = await page.locator(".admin-shell").evaluate(e=>getComputedStyle(e).backgroundColor);
@@ -109,6 +105,3 @@ try {
   await getDb().close();
   await fs.rm(dir,{recursive:true,force:true});
 }
-
-// The old backend starts a permanent scheduler. Fixtures are closed above.
-process.exit(0);

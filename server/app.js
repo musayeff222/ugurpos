@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import { securityHeaders, allowedOrigin, rateLimit } from "./middleware/security.js";
 import path from "path";
 import { fileURLToPath } from "url";
 import { getDb, getDbDriver } from "./db/index.js";
@@ -17,12 +18,16 @@ import { notifyRequest } from "./utils/telegram.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 
-app.set("trust proxy", 1);
+app.disable("x-powered-by");
+app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS || 0));
 
 getDb();
 startBusinessDayScheduler();
 
-app.use(cors({ origin: true, credentials: true }));
+app.use(securityHeaders);
+app.use(cors({ origin: allowedOrigin }));
+app.use("/api/auth", rateLimit({ max: 50, windowMs: 15 * 60_000 }));
+app.use("/api/public", rateLimit({ max: 600, windowMs: 60_000 }));
 app.use(express.json({ limit: "5mb" }));
 app.use((req, res, next) => {
   const sendJson = res.json.bind(res);
@@ -47,9 +52,7 @@ app.get("/api/health", (_req, res) => {
     service: "ugurpos-api",
     mode: "fullstack",
     db: getDbDriver(),
-    uploadsDir: uploads.root,
     uploadsPersistent: uploads.persistent,
-    uploads,
   });
 });
 
@@ -59,5 +62,11 @@ app.use("/api/admin", authMiddleware, adminRoutes);
 app.use("/api/production", authMiddleware, productionRoutes);
 app.use("/api/eleman", authMiddleware, elemanRoutes);
 app.use("/api", authMiddleware, apiRoutes);
+
+app.use("/api", (err, _req, res, _next) => {
+  console.error("[API]", err);
+  const status = [400, 413].includes(err.status) ? err.status : 500;
+  res.status(status).json({ error: "Request could not be processed" });
+});
 
 export default app;

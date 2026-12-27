@@ -1,4 +1,7 @@
 import fs from "fs";
+import { cashTendered } from "../../shared/payments.js";
+import { sql as SQL } from "../db/dialect.js";
+import { validateSaleLines, saleTotals } from "../utils/saleValidation.js";
 import { Router } from "express";
 import { getDb, getAllState, getSaleWithItems, uid, rowToProduct, rowToCustomer } from "../db/index.js";
 import { generateProductBarcode, generateStockCode } from "../utils/barcode.js";
@@ -33,6 +36,7 @@ import { closeStaffShift, openStaffShift } from "../utils/staffShifts.js";
 import { getFirmCurrency } from "../utils/qrMenu.js";
 import {
   adjustRecipeStock,
+  productUsesRecipe,
   clearBranchProductionIncoming,
   reconcileProductionGramStock,
 } from "../utils/ingredientStock.js";
@@ -45,18 +49,35 @@ router.get("/currency", (req, res) => {
 });
 
 router.use(branchMiddleware);
+router.use((req, res, next) => {
+  if (!["admin", "branch", "staff", "sync"].includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
+  if (req.user.role === "staff" && !["GET", "HEAD"].includes(req.method)) {
+    const permitted = [
+      ["POST", /^\/(sales|customers|cash-withdrawals|expense|staff\/shifts\/(open|close)|staff\/end-shift|notifications\/read)$/],
+      ["PATCH", /^\/(sales|qr-orders)\/[^/]+$/],
+      ["POST", /^\/customers\/[^/]+\/payments$/],
+    ];
+    if (!permitted.some(([method, pattern]) => method === req.method && pattern.test(req.path))) return res.status(403).json({ error: "Personalın bu əməliyyata icazəsi yoxdur" });
+  }
+  // A sync credential is intentionally limited to queued writes for active staff.
+  if (req.user.role === "sync") {
+    if (req.user.staffId && req.user.staffId !== req.body?.staffId) return res.status(403).json({ error: "Sync staff mismatch" });
+    const staff = getDb().prepare("SELECT * FROM staff WHERE id = ? AND branch_id = ? AND active = 1").get(req.body?.staffId || "", req.branchId);
+    if (!staff) return res.status(403).json({ error: "Active staff required for synchronization" });
+    req.user = { ...req.user, role: "staff", loginType: "staff", staffId: staff.id, staffName: `${staff.name || ""} ${staff.surname || ""}`.trim(), canCashExpense: !!staff.can_cash_expense, staffRole: staff.role };
+  }
+  next();
+});
 
 function canManageSales(req) {
-  return req.user?.loginType !== "staff" && req.user?.role !== "staff";
+  return ["admin", "branch"].includes(req.user?.role);
 }
 
 function canRecordCashExpense(req, db) {
   if (req.user?.loginType !== "staff" && req.user?.role !== "staff") return true;
-  const staff = db.prepare("SELECT can_cash_expense, role FROM staff WHERE id = ?").get(req.user.staffId);
+  const staff = db.prepare("SELECT can_cash_expense, role FROM staff WHERE id = ? AND branch_id = ? AND active = 1").get(req.user.staffId, req.branchId);
   if (!staff) return false;
-  if (staff.can_cash_expense) return true;
-  const role = String(staff.role || "").toLocaleLowerCase("tr");
-  return role.includes("kasiyer");
+  return !!staff.can_cash_expense;
 }
 
 function rowToCashWithdrawal(row) {
@@ -387,7 +408,7 @@ router.post("/customers", (req, res) => {
   db.prepare(`
     INSERT INTO customers (id, name, phone, address, note, credit_limit, debt, purchase_count, branch_id)
     VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
-  `).run(id, c.name, c.phone || "", c.address || "", c.note || "", Number(c.creditLimit) || 0, Number(c.debt) || 0, req.branchId);
+  `).run(id, c.name, c.phone || "", c.address || "", c.note || "", req.user.role === "staff" ? 0 : Number(c.creditLimit) || 0, req.user.role === "staff" ? 0 : Number(c.debt) || 0, req.branchId);
   res.status(201).json(rowToCustomer(db.prepare("SELECT * FROM customers WHERE id = ?").get(id)));
 });
 
@@ -410,12 +431,13 @@ router.delete("/customers/:id", (req, res) => {
 router.post("/customers/:id/payments", (req, res) => {
   const db = getDb();
   const amount = Number(req.body.amount);
+  if (!["number","string"].includes(typeof req.body.amount) || !Number.isFinite(amount) || amount <= 0 || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-7) return res.status(400).json({ error: "Məbləğ düzgün deyil" });
   const customer = db.prepare("SELECT * FROM customers WHERE id = ? AND branch_id = ?").get(req.params.id, req.branchId);
   if (!customer) return res.status(404).json({ error: "Not found" });
-  const newDebt = Math.max(0, customer.debt - amount);
-  const today = new Date().toISOString().slice(0, 10);
-  db.prepare("UPDATE customers SET debt = ?, last_payment_date = ? WHERE id = ?").run(newDebt, today, req.params.id);
-  res.json(rowToCustomer(db.prepare("SELECT * FROM customers WHERE id = ?").get(req.params.id)));
+  const result = db.prepare("UPDATE customers SET debt = ROUND(debt - ?, 2), last_payment_date = ? WHERE id = ? AND branch_id = ? AND debt >= ?")
+    .run(amount, localDateISO(), req.params.id, req.branchId, amount);
+  if (!result.changes) return res.status(409).json({ error: "Ödəniş qalıq borcdan çoxdur" });
+  res.json(rowToCustomer(db.prepare("SELECT * FROM customers WHERE id = ? AND branch_id = ?").get(req.params.id, req.branchId)));
 });
 
 // Sales
@@ -439,7 +461,7 @@ router.get("/sales", (req, res) => {
 
 router.post("/sales", (req, res) => {
   const db = getDb();
-  const { items, paymentType, customerId, staffName, note, discount, discountType, paidAmount, cashAmount, posAmount } =
+  const { items: requestedItems, paymentType, customerId, staffName, note, discount, discountType, paidAmount, cashAmount, posAmount } =
     req.body;
   const clientSaleId = sanitizeClientSyncId(req.body.clientSaleId || req.body.client_sale_id);
   const resolvedStaffName = req.user?.loginType === "staff" ? req.user.staffName : staffName || "Admin";
@@ -469,21 +491,24 @@ router.post("/sales", (req, res) => {
     }
   }
 
-  let subtotal = items.reduce((s, i) => s + i.qty * i.price - (i.discount || 0), 0);
-  const disc = Number(discount) || 0;
-  if (discountType === "Yüzde") subtotal = Math.max(0, subtotal - (subtotal * disc) / 100);
-  else subtotal = Math.max(0, subtotal - disc);
-
-  let paymentParts;
+  let items, subtotal, disc, paymentParts, paid;
   try {
+    items = validateSaleLines(db, req.branchId, requestedItems);
+    ({ subtotal, disc } = saleTotals(items, discount ?? 0, discountType || "AZN"));
+    if ((paymentType === "open" && !customerId) ||
+        (customerId && !db.prepare("SELECT id FROM customers WHERE id = ? AND branch_id = ?").get(customerId, req.branchId))) {
+      throw new Error("Bu filialın müştərisi seçilməlidir");
+    }
     paymentParts = resolvePaymentAmounts(paymentType, subtotal, cashAmount, posAmount);
+    paid = paymentType === "open" ? 0 : paymentType === "cash" ? cashTendered(paidAmount, subtotal) : subtotal;
   } catch (err) {
     return res.status(400).json({ error: err.message });
   }
 
   const saleId = uid("sale");
   const code = generateSaleCode();
-  const createdAt = typeof req.body.createdAt === "string" && req.body.createdAt ? req.body.createdAt : new Date().toISOString();
+  const createdAt = req.body.createdAt ? new Date(req.body.createdAt) : new Date();
+  if (!Number.isFinite(createdAt.getTime()) || createdAt.getTime() > Date.now() + 60_000) return res.status(400).json({ error: "Satış tarixi düzgün deyil" });
 
   const tx = db.transaction(() => {
     db.prepare(`
@@ -492,14 +517,14 @@ router.post("/sales", (req, res) => {
     `).run(
       saleId,
       code,
-      createdAt,
+      createdAt.toISOString(),
       paymentType,
       customerId || null,
       resolvedStaffName,
       note || "",
       disc,
       discountType || "TL",
-      Number(paidAmount) || subtotal,
+      paid,
       subtotal,
       paymentParts.cash,
       paymentParts.pos,
@@ -512,27 +537,39 @@ router.post("/sales", (req, res) => {
     const insItem = db.prepare(`
       INSERT INTO sale_items (id, sale_id, product_id, name, qty, price, discount, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    const updStock = db.prepare("UPDATE products SET stock = CASE WHEN stock - ? < 0 THEN 0 ELSE stock - ? END WHERE id = ? AND branch_id = ?");
+    const updStock = db.prepare("UPDATE products SET stock = stock - ? WHERE id = ? AND branch_id = ? AND stock >= ?");
     reconcileProductionGramStock(db, req.branchId);
 
     items.forEach((item) => {
       insItem.run(uid("line"), saleId, item.productId || null, item.name, item.qty, item.price, item.discount || 0, item.note || "");
       if (item.productId && paymentType !== "refund") {
-        updStock.run(item.qty, item.qty, item.productId, req.branchId);
+        if (!productUsesRecipe(db, req.branchId, item.productId)) {
+          const changed = updStock.run(item.qty, item.productId, req.branchId, item.qty);
+          if (!changed.changes) throw new Error("Stok kifayət deyil: " + item.name);
+        }
         adjustRecipeStock(db, req.branchId, item.productId, item.qty, "deduct");
       }
     });
 
     if (customerId) {
       if (paymentType === "open") {
-        db.prepare("UPDATE customers SET debt = debt + ?, purchase_count = purchase_count + 1 WHERE id = ?").run(subtotal, customerId);
+        db.prepare("UPDATE customers SET debt = debt + ?, purchase_count = purchase_count + 1 WHERE id = ? AND branch_id = ?").run(subtotal, customerId, req.branchId);
       } else {
-        db.prepare("UPDATE customers SET purchase_count = purchase_count + 1 WHERE id = ?").run(customerId);
+        db.prepare("UPDATE customers SET purchase_count = purchase_count + 1 WHERE id = ? AND branch_id = ?").run(customerId, req.branchId);
       }
     }
   });
 
-  tx();
+  try {
+    tx();
+  } catch (err) {
+    if (clientSaleId) {
+      const duplicate = db.prepare("SELECT id FROM sales WHERE branch_id = ? AND client_sale_id = ?").get(req.branchId, clientSaleId);
+      if (duplicate) return res.json(getSaleWithItems(db, duplicate.id));
+    }
+    if (String(err.message).startsWith("Stok kifayət deyil")) return res.status(409).json({ error: err.message });
+    throw err;
+  }
   res.status(201).json(getSaleWithItems(db, saleId));
 });
 
@@ -580,9 +617,9 @@ router.patch("/sales/:id", (req, res) => {
   const tx = db.transaction(() => {
     if (customerId) {
       if (oldType === "open" && newType !== "open") {
-        db.prepare("UPDATE customers SET debt = debt - ? WHERE id = ?").run(total, customerId);
+        db.prepare("UPDATE customers SET debt = CASE WHEN debt < ? THEN 0 ELSE debt - ? END WHERE id = ? AND branch_id = ?").run(total, total, customerId, req.branchId);
       } else if (oldType !== "open" && newType === "open") {
-        db.prepare("UPDATE customers SET debt = debt + ? WHERE id = ?").run(total, customerId);
+        db.prepare("UPDATE customers SET debt = debt + ? WHERE id = ? AND branch_id = ?").run(total, customerId, req.branchId);
       }
     }
     db.prepare(
@@ -615,7 +652,7 @@ router.delete("/sales/:id", (req, res) => {
   const tx = db.transaction(() => {
     const updStock = db.prepare("UPDATE products SET stock = stock + ? WHERE id = ? AND branch_id = ?");
     const decStock = db.prepare(
-      "UPDATE products SET stock = CASE WHEN stock - ? < 0 THEN 0 ELSE stock - ? END WHERE id = ? AND branch_id = ?"
+      "UPDATE products SET stock = stock - ? WHERE id = ? AND branch_id = ? AND stock >= ?"
     );
     reconcileProductionGramStock(db, req.branchId);
 
@@ -623,20 +660,20 @@ router.delete("/sales/:id", (req, res) => {
       if (!item.product_id) return;
       const qty = Number(item.qty) || 0;
       if (isRefund) {
-        decStock.run(qty, qty, item.product_id, req.branchId);
+        if (!productUsesRecipe(db, req.branchId, item.product_id) && !decStock.run(qty, item.product_id, req.branchId, qty).changes) throw new Error("Stok kifayət deyil: " + item.name);
         adjustRecipeStock(db, req.branchId, item.product_id, qty, "deduct");
       } else {
-        updStock.run(qty, item.product_id, req.branchId);
+        if (!productUsesRecipe(db, req.branchId, item.product_id)) updStock.run(qty, item.product_id, req.branchId);
         adjustRecipeStock(db, req.branchId, item.product_id, qty, "restore");
       }
     });
 
     if (!isRefund && customerId) {
       if (sale.payment_type === "open") {
-        db.prepare("UPDATE customers SET debt = debt - ? WHERE id = ?").run(total, customerId);
+        db.prepare("UPDATE customers SET debt = CASE WHEN debt < ? THEN 0 ELSE debt - ? END WHERE id = ? AND branch_id = ?").run(total, total, customerId, req.branchId);
       }
-      db.prepare("UPDATE customers SET purchase_count = CASE WHEN purchase_count > 0 THEN purchase_count - 1 ELSE 0 END WHERE id = ?").run(
-        customerId
+      db.prepare("UPDATE customers SET purchase_count = CASE WHEN purchase_count > 0 THEN purchase_count - 1 ELSE 0 END WHERE id = ? AND branch_id = ?").run(
+        customerId, req.branchId
       );
     }
 
@@ -644,50 +681,47 @@ router.delete("/sales/:id", (req, res) => {
     db.prepare("DELETE FROM sales WHERE id = ? AND branch_id = ?").run(sale.id, req.branchId);
   });
 
-  tx();
+  try { tx(); } catch (error) {
+    if (error.message.startsWith("Stok kifayət deyil")) return res.status(409).json({ error: error.message });
+    throw error;
+  }
   res.json({ ok: true });
 });
 
 router.post("/refunds", (req, res) => {
-  const { items, note } = req.body;
-  req.body.paymentType = "refund";
-  req.body.items = items.map((i) => ({ ...i, price: Math.abs(i.price) }));
-  req.body.note = note || "İade";
-  req.body.discount = 0;
-  req.body.paidAmount = 0;
-  req.body.staffName = "Admin";
-
+  if (rejectStaffSaleManage(req, res)) return;
   const db = getDb();
-  const negativeItems = items.map((i) => ({ ...i, qty: Math.abs(i.qty) }));
-
-  // Restore stock
-  reconcileProductionGramStock(db, req.branchId);
-  const updStock = db.prepare("UPDATE products SET stock = stock + ? WHERE id = ? AND branch_id = ?");
-  negativeItems.forEach((item) => {
-    if (item.productId) {
-      updStock.run(item.qty, item.productId, req.branchId);
-      adjustRecipeStock(db, req.branchId, item.productId, item.qty, "restore");
-    }
-  });
-
-  // Create refund sale with negative total
+  let items;
+  try {
+    items = validateSaleLines(db, req.branchId, req.body.items, { refund: true });
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
   const saleId = uid("sale");
   const code = generateSaleCode();
   const now = new Date().toISOString();
-  const total = -negativeItems.reduce((s, i) => s + i.qty * i.price, 0);
-
-  db.prepare(`
-    INSERT INTO sales (id, code, created_at, payment_type, customer_id, staff_name, note, discount, discount_type, paid_amount, total, branch_id)
-    VALUES (?, ?, ?, 'refund', NULL, 'Admin', ?, 0, 'TL', 0, ?, ?)
-  `).run(saleId, code, now, note || "İade", total, req.branchId);
-
-  const insItem = db.prepare(`
-    INSERT INTO sale_items (id, sale_id, product_id, name, qty, price, discount, note) VALUES (?, ?, ?, ?, ?, ?, 0, ?)
-  `);
-  negativeItems.forEach((item) => {
-    insItem.run(uid("line"), saleId, item.productId || null, item.name, item.qty, -Math.abs(item.price), item.note || "");
+  const total = -saleTotals(items).subtotal;
+  const note = String(req.body.note || "İade").slice(0, 2000);
+  const refund = db.transaction(() => {
+    reconcileProductionGramStock(db, req.branchId);
+    const updStock = db.prepare("UPDATE products SET stock = stock + ? WHERE id = ? AND branch_id = ?");
+    db.prepare(`
+      INSERT INTO sales (id, code, created_at, payment_type, customer_id, staff_name, note, discount, discount_type, paid_amount, total, branch_id)
+      VALUES (?, ?, ?, 'refund', NULL, ?, ?, 0, 'TL', 0, ?, ?)
+    `).run(saleId, code, now, req.user.staffName || req.user.email || "Admin", note, total, req.branchId);
+    const insItem = db.prepare(`
+      INSERT INTO sale_items (id, sale_id, product_id, name, qty, price, discount, note) VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+    `);
+    for (const item of items) {
+      if (!productUsesRecipe(db, req.branchId, item.productId) && !updStock.run(item.qty, item.productId, req.branchId).changes) throw new Error("Product missing");
+      adjustRecipeStock(db, req.branchId, item.productId, item.qty, "restore");
+      insItem.run(uid("line"), saleId, item.productId, item.name, item.qty, -item.price, item.note);
+    }
   });
-
+  try { refund(); } catch (error) {
+    if (error.message.startsWith("Stok kifayət deyil")) return res.status(409).json({ error: error.message });
+    throw error;
+  }
   res.status(201).json(getSaleWithItems(db, saleId));
 });
 
@@ -731,7 +765,7 @@ router.post("/cash-withdrawals", (req, res) => {
   const reason = String(req.body.reason || "").trim();
   const note = String(req.body.note || "").trim();
 
-  if (!amount || amount <= 0) return res.status(400).json({ error: "Geçerli məbləğ girin" });
+  if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ error: "Geçerli məbləğ girin" });
   if (!reason) return res.status(400).json({ error: "Xərc səbəbi zəruridir" });
 
   const clientId = sanitizeClientSyncId(req.body.clientId || req.body.client_id);
@@ -802,7 +836,7 @@ router.patch("/cash-withdrawals/:id", (req, res) => {
   const reason = String(req.body.reason ?? existing.reason).trim();
   const note = String(req.body.note ?? existing.note ?? "").trim();
 
-  if (!amount || amount <= 0) return res.status(400).json({ error: "Geçerli məbləğ girin" });
+  if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ error: "Geçerli məbləğ girin" });
   if (!reason) return res.status(400).json({ error: "Xərc səbəbi zəruridir" });
 
   const branch = db.prepare("SELECT * FROM branches WHERE id = ?").get(req.branchId);
@@ -839,7 +873,7 @@ function staffOnBranch(db, staffId, branchId) {
 
 router.post("/staff/shifts/open", (req, res) => {
   const db = getDb();
-  const staff = staffOnBranch(db, req.body.staffId, req.branchId);
+  const staff = staffOnBranch(db, req.user.role === "staff" ? req.user.staffId : req.body.staffId, req.branchId);
   if (!staff) return res.status(404).json({ error: "Personel tapılmadı" });
   const staffName = `${staff.name || ""} ${staff.surname || ""}`.trim() || staff.name;
   const shift = openStaffShift(db, {
@@ -853,7 +887,7 @@ router.post("/staff/shifts/open", (req, res) => {
 
 router.post("/staff/shifts/close", (req, res) => {
   const db = getDb();
-  const staff = staffOnBranch(db, req.body.staffId, req.branchId);
+  const staff = staffOnBranch(db, req.user.role === "staff" ? req.user.staffId : req.body.staffId, req.branchId);
   if (!staff) return res.status(404).json({ error: "Personel tapılmadı" });
   const closed = closeStaffShift(db, staff.id, req.body.endedAt);
   res.json({ ok: true, shift: closed || null });
@@ -1079,6 +1113,9 @@ router.get("/expense", (req, res) => {
 router.post("/expense", (req, res) => {
   const db = getDb();
   const { title, amount, typeId, date } = req.body;
+  if (!canRecordCashExpense(req, db)) return res.status(403).json({ error: "Xərc icazəsi yoxdur" });
+  if (!Number.isFinite(Number(amount)) || Number(amount) <= 0 || !String(title || "").trim()) return res.status(400).json({ error: "Xərc məlumatları düzgün deyil" });
+  if (typeId && !db.prepare("SELECT id FROM expense_types WHERE id = ? AND branch_id = ?").get(typeId, req.branchId)) return res.status(400).json({ error: "Xərc növü düzgün deyil" });
   const clientId = sanitizeClientSyncId(req.body.clientId || req.body.client_id);
   if (clientId) {
     const existing = db

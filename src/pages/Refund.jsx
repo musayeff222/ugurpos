@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useStore } from "../store/StoreContext";
 import PageHeader from "../components/ui/PageHeader";
 import { formatMoney } from "../utils/format";
+import { isGramUnit, unitPriceForCart } from "../utils/grams";
 import { runAsync } from "../utils/runAsync";
 
 export default function Refund() {
@@ -18,7 +19,11 @@ export default function Refund() {
       setMessage("Ürün bulunamadı.");
       return;
     }
-    setItems((prev) => [...prev, { productId: product.id, name: product.name, qty: Number(qty), price: product.price1 }]);
+    if (!Number.isFinite(Number(qty)) || Number(qty) <= 0) {
+      setMessage("Qaytarılan miqdar müsbət olmalıdır.");
+      return;
+    }
+    setItems((prev) => [...prev, { productId: product.id, name: product.name, qty: Number(qty), unit: product.unit, price: unitPriceForCart(product) }]);
     setBarcode("");
     setQty(1);
     setMessage("");
@@ -52,7 +57,7 @@ export default function Refund() {
               <thead>
                 <tr>
                   <th>Ürün</th>
-                  <th>Adet</th>
+                  <th>Miqdar</th>
                   <th>Fiyat</th>
                   <th>Tutar</th>
                 </tr>
@@ -61,8 +66,8 @@ export default function Refund() {
                 {items.map((item, idx) => (
                   <tr key={idx}>
                     <td>{item.name}</td>
-                    <td>{item.qty}</td>
-                    <td>{formatMoney(item.price)}</td>
+                    <td>{item.qty} {item.unit}</td>
+                    <td>{isGramUnit(item.unit) ? formatMoney(item.price * 1000) + " / kq" : formatMoney(item.price)}</td>
                     <td>{formatMoney(item.qty * item.price)}</td>
                   </tr>
                 ))}

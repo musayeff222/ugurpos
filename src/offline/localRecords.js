@@ -1,4 +1,4 @@
-import { resolvePaymentAmounts } from "../utils/salePayments";
+import { resolvePaymentAmounts, cashTendered } from "../../shared/payments.js";
 
 function saleCode() {
   const now = new Date();
@@ -10,15 +10,11 @@ export function buildLocalSale(payload, clientSaleId) {
   const items = payload.items || [];
   let subtotal = items.reduce((sum, item) => sum + item.qty * item.price - (item.discount || 0), 0);
   const disc = Number(payload.discount) || 0;
-  if (payload.discountType === "Yüzde") subtotal = Math.max(0, subtotal - (subtotal * disc) / 100);
+  if (payload.discountType === "Yüzde") subtotal = Math.max(0, subtotal * (1 - disc / 100));
   else subtotal = Math.max(0, subtotal - disc);
 
-  let paymentParts = { cash: 0, pos: 0 };
-  try {
-    paymentParts = resolvePaymentAmounts(payload.paymentType, subtotal, payload.cashAmount, payload.posAmount);
-  } catch {
-    paymentParts = { cash: payload.paymentType === "cash" ? subtotal : 0, pos: payload.paymentType === "pos" ? subtotal : 0 };
-  }
+  subtotal = Math.round((subtotal + Number.EPSILON) * 100) / 100;
+  const paymentParts = resolvePaymentAmounts(payload.paymentType, subtotal, payload.cashAmount, payload.posAmount);
 
   const createdAt = payload.createdAt || new Date().toISOString();
 
@@ -33,7 +29,7 @@ export function buildLocalSale(payload, clientSaleId) {
     note: payload.note || "",
     discount: disc,
     discountType: payload.discountType || "TL",
-    paidAmount: Number(payload.paidAmount) || subtotal,
+    paidAmount: payload.paymentType === "cash" ? cashTendered(payload.paidAmount, subtotal) : payload.paymentType === "open" ? 0 : subtotal,
     total: subtotal,
     cashAmount: paymentParts.cash,
     posAmount: paymentParts.pos,

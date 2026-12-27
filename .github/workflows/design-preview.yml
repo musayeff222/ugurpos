@@ -1,7 +1,7 @@
 name: UgurPOS design preview
 on:
   push:
-    branches: [release/design-only]
+    branches: [design/ugurpos-1.4, fix/pos-integrity]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +16,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: node --test tests/design.test.mjs
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: node scripts/design-smoke.mjs

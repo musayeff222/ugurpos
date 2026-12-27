@@ -10,3 +10,5 @@ public_html/uploads/*
 *.db
 .env
 .env.local
+
+/dist/

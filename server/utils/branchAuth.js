@@ -1,7 +1,8 @@
 import bcrypt from "bcryptjs";
+import { randomInitialPassword } from "./securityConfig.js";
 
 export function hashBranchPassword(password) {
-  return bcrypt.hashSync(String(password), 10);
+  return bcrypt.hashSync(String(password), 12);
 }
 
 export function verifyBranchPassword(password, hash) {
@@ -50,7 +51,7 @@ export function findActiveBranchByLogin(db, login) {
       db.prepare("SELECT * FROM branches WHERE LOWER(TRIM(email)) = ? AND active = 1").get(normalized) ||
       db.prepare("SELECT * FROM branches WHERE email = ? AND active = 1").get(normalized);
     if (exact) return exact;
-    return findActiveBranchByLocalPart(db, localPartOf(normalized));
+    return null;
   }
 
   return findActiveBranchByLocalPart(db, normalized);
@@ -114,4 +115,4 @@ export function generateBranchLoginCode(db, firmId, branchName, branchCode) {
   return `${firmPart}-${Date.now().toString().slice(-6)}`;
 }
 
-export const DEFAULT_BRANCH_PASSWORD = "sube123";
+export const initialBranchPassword = randomInitialPassword;

@@ -38,7 +38,7 @@ export async function submitPublicOrder(branchId, payload) {
 }
 
 export async function fetchPublicOrder(orderId) {
-  const res = await fetch(`/api/public/orders/${encodeURIComponent(orderId)}`);
+  const res = await fetch(`/api/public/orders/${encodeURIComponent(orderId)}`, { headers: { "X-Ugurpos-Device": getOrCreateDeviceId() } });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Sipariş bulunamadı");
   return data;
@@ -58,7 +58,7 @@ export async function submitFranchiseApply(payload) {
 export async function fetchMyPublicOrders() {
   const deviceId = getOrCreateDeviceId();
   if (!deviceId) return [];
-  const res = await fetch(`/api/public/my-orders?deviceId=${encodeURIComponent(deviceId)}`);
+  const res = await fetch("/api/public/my-orders", { headers: { "X-Ugurpos-Device": deviceId } });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Siparişler yüklenemedi");
   return data.orders || [];

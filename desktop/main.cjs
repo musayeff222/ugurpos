@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, safeStorage } = require("electron");
 const crypto = require("crypto");
 const http = require("http");
 const https = require("https");
@@ -229,8 +229,9 @@ function startLocalServer(root) {
       return;
     }
 
-    let filePath = path.normalize(path.join(root, decodeURIComponent(url.pathname)));
-    if (!filePath.startsWith(root)) {
+    let filePath;
+    try { filePath = path.resolve(root, "." + decodeURIComponent(url.pathname)); } catch { res.writeHead(400); res.end(); return; }
+    if (filePath !== root && !filePath.startsWith(root + path.sep)) {
       res.writeHead(403);
       res.end();
       return;
@@ -250,6 +251,29 @@ function startLocalServer(root) {
     server.listen(0, "127.0.0.1", () => resolve(server));
   });
 }
+
+let localOrigin;
+const vaultKey = /^(ugurpos_staff_roster_v1|ugurpos_branch_sync_token|ugurpos_sync_queue_v1|ugurpos_state_v1_[a-zA-Z0-9_-]{1,80})$/;
+ipcMain.on("ugurpos-vault", (event, action, key, value) => {
+  event.returnValue = { ok: false };
+  try {
+    if (!localOrigin || new URL(event.senderFrame.url).origin !== localOrigin || !vaultKey.test(key)) return;
+    if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === "basic_text") return;
+    const dir = path.join(app.getPath("userData"), "offline-vault");
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const file = path.join(dir, key + ".enc");
+    if (action === "get") {
+      event.returnValue = { ok: true, value: fs.existsSync(file) ? safeStorage.decryptString(fs.readFileSync(file)) : null };
+    } else if (action === "set" && typeof value === "string" && value.length <= 20_000_000) {
+      fs.writeFileSync(file + ".tmp", safeStorage.encryptString(value), { mode: 0o600 });
+      fs.renameSync(file + ".tmp", file);
+      event.returnValue = { ok: true };
+    } else if (action === "remove") {
+      fs.rmSync(file, { force: true });
+      event.returnValue = { ok: true };
+    }
+  } catch { /* fail closed: never write plaintext credentials */ }
+});
 
 function createWindow(port) {
   const fullscreen = Boolean(PROFILE.fullscreen);
@@ -280,9 +304,15 @@ function createWindow(port) {
   });
   win.loadURL(`http://127.0.0.1:${port}${START_PATH}`);
 
+  const origin = `http://127.0.0.1:${port}`;
+  win.webContents.on("will-navigate", (event, url) => {
+    if (new URL(url).origin !== origin) event.preventDefault();
+  });
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("http://127.0.0.1")) return { action: "allow" };
-    shell.openExternal(url);
+    try {
+      if (new URL(url).origin === origin) return { action: "allow" };
+      if (new URL(url).protocol === "https:") shell.openExternal(url);
+    } catch { /* invalid URL */ }
     return { action: "deny" };
   });
 }
@@ -300,6 +330,7 @@ if (!gotLock) {
     }
     const server = await startLocalServer(root);
     const { port } = server.address();
+    localOrigin = `http://127.0.0.1:${port}`;
     createWindow(port);
 
     app.on("activate", () => {

@@ -16,10 +16,13 @@ export default function TawkChat() {
   useEffect(() => {
     const api = (window.Tawk_API = window.Tawk_API || {});
     if (!onPublic) {
+      if (document.getElementById("tawk-script")) { window.location.replace(window.location.href); return undefined; }
       api.hideWidget?.();
       return undefined;
     }
 
+    // Third-party chat code must never run in a document holding POS credentials.
+    if (localStorage.getItem("benimpos_token") || window.ugurpos?.isDesktop) return undefined;
     api.customStyle = {
       visibility: {
         desktop: { position: "br", xOffset: 20, yOffset: 90 },

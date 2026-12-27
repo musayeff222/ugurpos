@@ -1,5 +1,5 @@
 import {
-  DEFAULT_BRANCH_PASSWORD,
+  initialBranchPassword,
   hashBranchPassword,
 } from "../utils/branchAuth.js";
 import { normalizeBranchKind } from "../utils/branchKind.js";
@@ -56,7 +56,7 @@ function ensureBranchCredentials(db, branch) {
   }
   if (!next.password_hash) {
     updates.push("password_hash = ?");
-    values.push(hashBranchPassword(DEFAULT_BRANCH_PASSWORD));
+    values.push(hashBranchPassword(initialBranchPassword()));
   }
   if (!next.code) {
     updates.push("code = ?");
@@ -154,7 +154,7 @@ export function ensureDefaultBranch(db, firmId, name = "ANA HESAP") {
   if (!branch) {
     const branchId = localUid("br");
     const code = "1";
-    const passwordHash = hashBranchPassword(DEFAULT_BRANCH_PASSWORD);
+    const passwordHash = hashBranchPassword(initialBranchPassword());
     db.prepare(
       "INSERT INTO branches (id, firm_id, name, code, password_hash, active) VALUES (?, ?, ?, ?, ?, 1)"
     ).run(branchId, firmId, name, code, passwordHash);

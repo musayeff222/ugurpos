@@ -1,3 +1,4 @@
+import { cashTendered, resolvePaymentAmounts } from "../../shared/payments.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -538,7 +539,7 @@ export default function Sales() {
 
     let paidAmount = Number(paid) || 0;
     if (paymentType === "cash") {
-      paidAmount = Math.max(paidAmount, total);
+      try { paidAmount = cashTendered(paid, total); } catch (error) { setMessage(error.message); return; }
     } else if (paymentType === "pos" || paymentType === "partial" || paymentType === "other") {
       paidAmount = total;
     }
@@ -644,14 +645,11 @@ export default function Sales() {
 
   const submitSplitPayment = async (e) => {
     e?.preventDefault();
-    const cash = Number(splitCash) || 0;
-    const pos = Number(splitPos) || 0;
-    if (cash <= 0 && pos <= 0) {
-      setSplitError("Nakit və ya kart məbləği daxil edin.");
-      return;
-    }
-    if (Math.abs(cash + pos - total) > 0.009) {
-      setSplitError(`Nakit + kart = ${money(total)} olmalıdır.`);
+    let cash, pos;
+    try {
+      ({cash, pos} = resolvePaymentAmounts("partial", total, splitCash, splitPos));
+    } catch (error) {
+      setSplitError(error.message);
       return;
     }
     await finalize("partial", { cashAmount: cash, posAmount: pos });
