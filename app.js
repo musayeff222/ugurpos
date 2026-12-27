@@ -58,7 +58,7 @@ if (!process.env.VERCEL) {
 
 app.use((err, _req, res, _next) => {
   console.error(err);
-  res.status(500).json({ error: err.message || "Server error" });
+  res.status(err.status === 400 || err.status === 413 ? err.status : 500).json({ error: "Request could not be processed" });
 });
 
 const PORT = Number(process.env.PORT) || 3001;
@@ -79,9 +79,6 @@ try {
     console.log(`UgurPOS full-stack running on port ${PORT}`);
     console.log(`Static: ${distDir}`);
     console.log(`Uploads: ${uploadsDir}`);
-    if (process.env.NODE_ENV !== "production") {
-      console.log("Login: admin@ugurpos.az / admin123");
-    }
   });
 } catch (err) {
   console.error("[UgurPOS] Server baslatilamadi:", err);

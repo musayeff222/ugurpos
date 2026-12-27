@@ -1,3 +1,4 @@
+import { productUsesRecipe, adjustRecipeStock } from "./ingredientStock.js";
 import { rowToQrOrder } from "./qrMenu.js";
 import { sql as SQL } from "../db/dialect.js";
 
@@ -44,9 +45,11 @@ export function listQrOrders(db, { firmId, branchId, status, limit = 50 }) {
   if (branchId) {
     sql += " AND o.branch_id = ?";
     params.push(branchId);
-  } else if (firmId) {
-    sql += " AND b.firm_id = ? AND (b.kind IS NULL OR b.kind != 'franchise')";
+  }
+  if (firmId) {
+    sql += " AND b.firm_id = ?";
     params.push(firmId);
+    if (!branchId) sql += " AND (b.kind IS NULL OR b.kind != 'franchise')";
   }
 
   if (status && status !== "all") {
@@ -98,24 +101,35 @@ export function updateQrOrderStatus(db, orderId, status, branchId = null) {
 
   if (!existing) return null;
 
-  if (status === "accepted" && existing.status === "pending") {
-    const items = db.prepare("SELECT * FROM qr_order_items WHERE order_id = ?").all(orderId);
-    const updStock = db.prepare(
-      "UPDATE products SET stock = CASE WHEN stock - ? < 0 THEN 0 ELSE stock - ? END WHERE id = ? AND branch_id = ?"
-    );
-    items.forEach((item) => {
-      if (item.product_id) updStock.run(item.qty, item.qty, item.product_id, existing.branch_id);
-    });
-  }
+  if (status === existing.status) return loadQrOrder(db, orderId, branchId || undefined);
+  const transitions = { pending: ["accepted", "rejected"], accepted: ["completed", "rejected"], rejected: [], completed: [] };
+  if (!transitions[existing.status]?.includes(status)) throw new Error("Geçersiz sipariş durumu geçişi");
 
-  if (status === "rejected" && existing.status === "accepted") {
+  db.transaction(() => {
+    if (!db.prepare(`UPDATE qr_orders SET status = ?, updated_at = ${SQL.now()} WHERE id = ? AND status = ?`).run(status, orderId, existing.status).changes) {
+      throw new Error("Sipariş durumu değişti");
+    }
     const items = db.prepare("SELECT * FROM qr_order_items WHERE order_id = ?").all(orderId);
-    const updStock = db.prepare("UPDATE products SET stock = stock + ? WHERE id = ? AND branch_id = ?");
-    items.forEach((item) => {
-      if (item.product_id) updStock.run(item.qty, item.product_id, existing.branch_id);
-    });
-  }
-
-  db.prepare(`UPDATE qr_orders SET status = ?, updated_at = ${SQL.now()} WHERE id = ?`).run(status, orderId);
+    if (status === "accepted") {
+      const updStock = db.prepare(
+        "UPDATE products SET stock = stock - ? WHERE id = ? AND branch_id = ? AND stock >= ?"
+      );
+      for (const item of items) {
+        if (!item.product_id) continue;
+        if (!productUsesRecipe(db, existing.branch_id, item.product_id) && !updStock.run(item.qty, item.product_id, existing.branch_id, item.qty).changes) {
+          throw new Error(`${item.name}: stokda yetərli məhsul yoxdur`);
+        }
+        adjustRecipeStock(db, existing.branch_id, item.product_id, item.qty, "deduct");
+      }
+    }
+    if (status === "rejected" && existing.status === "accepted") {
+      const updStock = db.prepare("UPDATE products SET stock = stock + ? WHERE id = ? AND branch_id = ?");
+      for (const item of items) {
+        if (!item.product_id) continue;
+        if (!productUsesRecipe(db, existing.branch_id, item.product_id)) updStock.run(item.qty, item.product_id, existing.branch_id);
+        adjustRecipeStock(db, existing.branch_id, item.product_id, item.qty, "restore");
+      }
+    }
+  })();
   return loadQrOrder(db, orderId, branchId || undefined);
 }

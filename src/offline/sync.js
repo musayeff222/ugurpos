@@ -1,4 +1,4 @@
-import { api } from "../api/client";
+import { sendQueuedOperation } from "../api/client";
 import { getQueue, removeQueueItem, updateQueueItem } from "./queue";
 import { isAppOnline, isNetworkError } from "./network";
 
@@ -13,20 +13,12 @@ export async function flushSyncQueue() {
     const items = getQueue();
     for (const item of items) {
       try {
-        if (item.type === "sale") {
-          await api.createSale(item.payload);
-        } else if (item.type === "cash-withdrawal") {
-          await api.createCashWithdrawal(item.payload);
-        } else if (item.type === "expense") {
-          await api.createExpense(item.payload);
-        } else if (item.type === "staff-shift-open") {
-          await api.openStaffShift(item.payload);
-        } else if (item.type === "staff-shift-close") {
-          await api.closeStaffShift(item.payload);
-        } else {
-          removeQueueItem(item.id);
+        const paths = { sale: "/sales", "cash-withdrawal": "/cash-withdrawals", expense: "/expense", "staff-shift-open": "/staff/shifts/open", "staff-shift-close": "/staff/shifts/close" };
+        if (!paths[item.type] || !item.branchId) {
+          updateQueueItem(item.id, { lastError: "Əməliyyatı əl ilə yoxlayın; məlumat saxlanılır" });
           continue;
         }
+        await sendQueuedOperation(paths[item.type], item);
         removeQueueItem(item.id);
         flushed += 1;
       } catch (err) {

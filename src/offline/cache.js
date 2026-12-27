@@ -1,3 +1,4 @@
+import { offlineGet, offlineSet, offlineRemove } from "./storage.js";
 import { createDefaultState } from "../store/defaults";
 
 const PREFIX = "ugurpos_state_v1_";
@@ -9,7 +10,7 @@ function key(branchId) {
 export function saveStateCache(branchId, state) {
   if (!state || typeof localStorage === "undefined") return;
   try {
-    localStorage.setItem(
+    offlineSet(
       key(branchId),
       JSON.stringify({
         savedAt: new Date().toISOString(),
@@ -24,7 +25,7 @@ export function saveStateCache(branchId, state) {
 export function loadStateCache(branchId) {
   if (typeof localStorage === "undefined") return null;
   try {
-    const raw = localStorage.getItem(key(branchId));
+    const raw = offlineGet(key(branchId));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed?.state) return null;
@@ -36,7 +37,7 @@ export function loadStateCache(branchId) {
 
 export function clearStateCache(branchId) {
   try {
-    localStorage.removeItem(key(branchId));
+    offlineRemove(key(branchId));
   } catch {
     /* ignore */
   }

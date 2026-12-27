@@ -13,12 +13,8 @@ export function buildLocalSale(payload, clientSaleId) {
   if (payload.discountType === "Yüzde") subtotal = Math.max(0, subtotal - (subtotal * disc) / 100);
   else subtotal = Math.max(0, subtotal - disc);
 
-  let paymentParts = { cash: 0, pos: 0 };
-  try {
-    paymentParts = resolvePaymentAmounts(payload.paymentType, subtotal, payload.cashAmount, payload.posAmount);
-  } catch {
-    paymentParts = { cash: payload.paymentType === "cash" ? subtotal : 0, pos: payload.paymentType === "pos" ? subtotal : 0 };
-  }
+  subtotal = Math.round(subtotal * 100) / 100;
+  const paymentParts = resolvePaymentAmounts(payload.paymentType, subtotal, payload.cashAmount, payload.posAmount);
 
   const createdAt = payload.createdAt || new Date().toISOString();
 

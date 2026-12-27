@@ -1,10 +1,11 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import DesktopWindowClose from "./components/DesktopWindowClose";
 import MainLayout from "./layouts/MainLayout";
 import Login from "./pages/Login";
 import AdminLogin from "./pages/AdminLogin";
 import Dashboard from "./pages/Dashboard";
-import Sales from "./pages/Sales";
+const Sales = lazy(() => import("./pages/Sales"));
 import Products from "./pages/Products";
 import ProductForm from "./pages/ProductForm";
 import CustomersList from "./pages/CustomersList";
@@ -24,13 +25,13 @@ import Integration from "./pages/Integration";
 import Notices from "./pages/Notices";
 import Profile from "./pages/Profile";
 import MobileMenuPage from "./pages/MobileMenuPage";
-import DailyReport from "./pages/reports/DailyReport";
+const DailyReport = lazy(() => import("./pages/reports/DailyReport"));
 import CashExpense from "./pages/CashExpense";
-import HistoricalReport from "./pages/reports/HistoricalReport";
-import ProductReport from "./pages/reports/ProductReport";
-import GroupReport from "./pages/reports/GroupReport";
-import StaffMotionsReport from "./pages/reports/StaffMotionsReport";
-import StockReport from "./pages/reports/StockReport";
+const HistoricalReport = lazy(() => import("./pages/reports/HistoricalReport"));
+const ProductReport = lazy(() => import("./pages/reports/ProductReport"));
+const GroupReport = lazy(() => import("./pages/reports/GroupReport"));
+const StaffMotionsReport = lazy(() => import("./pages/reports/StaffMotionsReport"));
+const StockReport = lazy(() => import("./pages/reports/StockReport"));
 import {
   EInvoicePage,
   LicensePage,
@@ -41,23 +42,23 @@ import {
 import LabelPrintPage from "./pages/LabelPrintPage";
 import ScalePrintPage from "./pages/ScalePrintPage";
 import AdminLayout from "./layouts/AdminLayout";
-import AdminDashboard from "./pages/admin/AdminDashboard";
-import AdminBranches from "./pages/admin/AdminBranches";
-import AdminBranchCreate from "./pages/admin/AdminBranchCreate";
-import AdminBranchDetail from "./pages/admin/AdminBranchDetail";
-import AdminFranchisePick from "./pages/admin/AdminFranchisePick";
-import AdminQrMenu from "./pages/admin/AdminQrMenu";
-import AdminSettings from "./pages/admin/AdminSettings";
-import AdminActivity from "./pages/admin/AdminActivity";
-import AdminCashReports from "./pages/admin/AdminCashReports";
-import AdminCatalog from "./pages/admin/AdminCatalog";
-import AdminStaff from "./pages/admin/AdminStaff";
-import AdminPaymentMethods from "./pages/admin/AdminPaymentMethods";
-import AdminMuhasib from "./pages/admin/AdminMuhasib";
-import AdminElemanAnbar from "./pages/admin/AdminElemanAnbar";
-import AdminElemanList from "./pages/admin/AdminElemanList";
-import AdminElemanDetail from "./pages/admin/AdminElemanDetail";
-import AdminElemanStock from "./pages/admin/AdminElemanStock";
+const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
+const AdminBranches = lazy(() => import("./pages/admin/AdminBranches"));
+const AdminBranchCreate = lazy(() => import("./pages/admin/AdminBranchCreate"));
+const AdminBranchDetail = lazy(() => import("./pages/admin/AdminBranchDetail"));
+const AdminFranchisePick = lazy(() => import("./pages/admin/AdminFranchisePick"));
+const AdminQrMenu = lazy(() => import("./pages/admin/AdminQrMenu"));
+const AdminSettings = lazy(() => import("./pages/admin/AdminSettings"));
+const AdminActivity = lazy(() => import("./pages/admin/AdminActivity"));
+const AdminCashReports = lazy(() => import("./pages/admin/AdminCashReports"));
+const AdminCatalog = lazy(() => import("./pages/admin/AdminCatalog"));
+const AdminStaff = lazy(() => import("./pages/admin/AdminStaff"));
+const AdminPaymentMethods = lazy(() => import("./pages/admin/AdminPaymentMethods"));
+const AdminMuhasib = lazy(() => import("./pages/admin/AdminMuhasib"));
+const AdminElemanAnbar = lazy(() => import("./pages/admin/AdminElemanAnbar"));
+const AdminElemanList = lazy(() => import("./pages/admin/AdminElemanList"));
+const AdminElemanDetail = lazy(() => import("./pages/admin/AdminElemanDetail"));
+const AdminElemanStock = lazy(() => import("./pages/admin/AdminElemanStock"));
 import ElemanLayout from "./layouts/ElemanLayout";
 import ElemanLogin from "./pages/eleman/ElemanLogin";
 import ElemanHome from "./pages/eleman/ElemanHome";
@@ -74,14 +75,14 @@ import {
   ElemanEmeliyyatlar,
 } from "./pages/eleman/ElemanMenuPages";
 import ProductionLayout from "./layouts/ProductionLayout";
-import ProductionRawMaterials from "./pages/production/ProductionRawMaterials";
-import ProductionWarehouse from "./pages/production/ProductionWarehouse";
-import ProductionUsage from "./pages/production/ProductionUsage";
-import ProductionProducts from "./pages/production/ProductionProducts";
-import ProductionReady from "./pages/production/ProductionReady";
-import ProductionBranches from "./pages/production/ProductionBranches";
+const ProductionRawMaterials = lazy(() => import("./pages/production/ProductionRawMaterials"));
+const ProductionWarehouse = lazy(() => import("./pages/production/ProductionWarehouse"));
+const ProductionUsage = lazy(() => import("./pages/production/ProductionUsage"));
+const ProductionProducts = lazy(() => import("./pages/production/ProductionProducts"));
+const ProductionReady = lazy(() => import("./pages/production/ProductionReady"));
+const ProductionBranches = lazy(() => import("./pages/production/ProductionBranches"));
 import PublicMenuLanding from "./pages/public/PublicMenuLanding";
-import PublicFranchise from "./pages/public/PublicFranchise";
+const PublicFranchise = lazy(() => import("./pages/public/PublicFranchise"));
 import PublicBranchMenu from "./pages/public/PublicBranchMenu";
 import PublicBranchCart from "./pages/public/PublicBranchCart";
 import PublicOrderStatus from "./pages/public/PublicOrderStatus";
@@ -106,6 +107,7 @@ export default function App() {
     <>
     <DesktopWindowClose />
     <TawkChat />
+    <Suspense fallback={<div role="status" style={{ padding: 20 }}>Yüklənir…</div>}>
     <Routes>
       <Route path="/login" element={<Navigate to="/m" replace />} />
       <Route path="/login/admin" element={<AdminLogin />} />
@@ -224,6 +226,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
     </Routes>
+    </Suspense>
     </>
   );
 }

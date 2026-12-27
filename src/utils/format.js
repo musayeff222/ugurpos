@@ -53,9 +53,9 @@ export function calcLineTotal(qty, price, discount = 0) {
 export function calcCartTotal(items, cartDiscount = 0, cartDiscountType = "TL") {
   const subtotal = items.reduce((sum, item) => sum + calcLineTotal(item.qty, item.price, item.discount || 0), 0);
   if (cartDiscountType === "Yüzde") {
-    return Math.max(0, subtotal - (subtotal * cartDiscount) / 100);
+    return Math.round(Math.max(0, subtotal - (subtotal * cartDiscount) / 100) * 100) / 100;
   }
-  return Math.max(0, subtotal - cartDiscount);
+  return Math.round(Math.max(0, subtotal - cartDiscount) * 100) / 100;
 }
 
 export function isSameDay(a, b) {

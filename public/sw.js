@@ -1,5 +1,5 @@
-const SHELL_CACHE = "ugurpos-shell-v4";
-const ASSET_CACHE = "ugurpos-assets-v4";
+const SHELL_CACHE = "ugurpos-shell-v5";
+const ASSET_CACHE = "ugurpos-assets-v5";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -52,7 +52,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (isApiRequest(url)) return;
+  if (url.origin !== self.location.origin || isApiRequest(url)) return;
 
   if (req.mode === "navigate") {
     event.respondWith(

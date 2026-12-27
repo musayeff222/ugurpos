@@ -16,18 +16,19 @@ export function setToken(token) {
 function requestToken() {
   const session = getToken();
   if (session && session !== OFFLINE_SESSION_TOKEN) return session;
-  return getBranchSyncToken();
+  return null;
 }
 
 async function request(path, options = {}) {
   const headers = { "Content-Type": "application/json", ...options.headers };
   if (isDesktopApp()) headers["X-Ugurpos-Desktop"] = "1";
-  const token = requestToken();
+  const { syncToken, ...fetchOptions } = options;
+  const token = syncToken || requestToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let res;
   try {
-    res = await fetch(`/api${path}`, { ...options, headers });
+    res = await fetch(`/api${path}`, { ...fetchOptions, headers });
   } catch (cause) {
     const err = new Error(cause?.message || "Şəbəkə yoxdur");
     err.status = 0;
@@ -42,6 +43,17 @@ async function request(path, options = {}) {
     throw err;
   }
   return data;
+}
+
+export function sendQueuedOperation(path, item) {
+  let current;
+  try { current = JSON.parse(localStorage.getItem(USER_KEY) || "null"); } catch { /* invalid */ }
+  if (!item.branchId || current?.branchId !== item.branchId) throw new Error("Oflayn əməliyyat başqa filiala aiddir");
+  const token = getBranchSyncToken(item.branchId, item.payload?.staffId);
+  // Online branch/admin sessions may replay their own operations; staff work requires scoped sync token.
+  const normalToken = (current?.role !== "staff" || current?.staffId === item.payload?.staffId) && getToken() !== OFFLINE_SESSION_TOKEN ? getToken() : null;
+  if (!token && !normalToken) throw Object.assign(new Error("Sinxronizasiya üçün yenidən daxil olun"), { status: 401 });
+  return request(path, { method: "POST", body: JSON.stringify(item.payload), syncToken: token || normalToken });
 }
 
 export const api = {

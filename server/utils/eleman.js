@@ -79,6 +79,13 @@ function addStock(db, firmId, elemanId, productId, unit, qty, unitCost = 0) {
   const nextUnit = normalizeUnit(unit);
   const nextQty = roundQty(qty);
   if (!productId || nextQty === 0) return;
+  if (nextQty < 0) {
+    const used = -nextQty;
+    if (!db.prepare("UPDATE eleman_stock SET qty = qty - ? WHERE firm_id = ? AND eleman_id = ? AND product_id = ? AND unit = ? AND qty >= ?").run(used, firmId, elemanId, productId, nextUnit, used).changes) {
+      throw new Error("Anbarda kifayət qədər məhsul yoxdur");
+    }
+    return;
+  }
   const existing = stockRow(db, elemanId, productId, nextUnit);
   if (existing) {
     const oldQty = roundQty(existing.qty);
@@ -478,7 +485,7 @@ function parseLines(db, firmId, rawLines, options = {}) {
   const catalog = listElemanProducts(db, firmId);
   return (Array.isArray(rawLines) ? rawLines : [])
     .map((line) => {
-      const product = catalog.find((item) => item.id === line.productId);
+      const product = catalog.find((item) => item.id === line.productId && item.active);
       const qty = roundQty(line.qty);
       if (!product || qty <= 0) return null;
       const unit = normalizeUnit(line.unit || product.unit);
@@ -575,7 +582,7 @@ export function createElemanDelivery(db, firmId, elemanId, body) {
     body.branchId,
     firmId
   );
-  if (!branch) throw new Error("Filial seçin");
+  if (!branch || branch.kind === "production") throw new Error("Filial seçin");
   const isFranchise = String(branch.kind || "") === "franchise";
   let staff = null;
   if (!isFranchise) {

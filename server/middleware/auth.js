@@ -1,9 +1,11 @@
 import jwt from "jsonwebtoken";
+import { getJwtSecret } from "../utils/securityConfig.js";
+import { getDb } from "../db/index.js";
 
-const JWT_SECRET = process.env.JWT_SECRET || "benimpos-dev-secret-change-in-production";
+const JWT_SECRET = getJwtSecret();
 
 export function signToken(payload) {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: "7d" });
+  return jwt.sign(payload, JWT_SECRET, { algorithm: "HS256", expiresIn: "7d" });
 }
 
 export function signAdminToken(user, branchId, branchName, options = {}) {
@@ -74,7 +76,6 @@ export function signStaffToken(staff, branch, firmName, options = {}) {
 function readAuthToken(req) {
   const header = req.headers.authorization;
   if (header?.startsWith("Bearer ")) return header.slice(7);
-  if (typeof req.query.token === "string" && req.query.token) return req.query.token;
   return null;
 }
 
@@ -84,11 +85,35 @@ export function authMiddleware(req, res, next) {
     return res.status(401).json({ error: "Unauthorized" });
   }
   try {
-    req.user = jwt.verify(token, JWT_SECRET);
+    const user = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
+    const db = getDb();
+    if (user.role === "admin") {
+      if (!db.prepare("SELECT id FROM users WHERE id = ? AND firm_id = ? AND role = 'admin'").get(user.id, user.firmId)) throw new Error("Account disabled");
+    } else if (user.role === "branch" || user.role === "sync" || user.role === "staff") {
+      if (!db.prepare("SELECT id FROM branches WHERE id = ? AND firm_id = ? AND active = 1").get(user.branchId, user.firmId)) throw new Error("Branch disabled");
+      if (user.role === "staff") {
+        const staff = db.prepare("SELECT * FROM staff WHERE id = ? AND branch_id = ? AND active = 1").get(user.staffId, user.branchId);
+        if (!staff) throw new Error("Staff disabled");
+        user.staffRole = staff.role;
+        user.canCashExpense = !!staff.can_cash_expense;
+      }
+    } else if (user.role === "eleman") {
+      if (!db.prepare("SELECT id FROM eleman_people WHERE id = ? AND firm_id = ? AND blocked = 0").get(user.elemanId, user.firmId)) throw new Error("Account disabled");
+    } else {
+      throw new Error("Unknown role");
+    }
+    if (user.role === "sync") {
+      const pathname = req.originalUrl.split("?")[0];
+      const allowed = new Set(["/api/sales", "/api/cash-withdrawals", "/api/expense", "/api/staff/shifts/open", "/api/staff/shifts/close"]);
+      if (req.method !== "POST" || !allowed.has(pathname)) return res.status(403).json({ error: "Sync permission denied" });
+    }
+    req.user = user;
     next();
   } catch {
     return res.status(401).json({ error: "Invalid token" });
   }
 }
 
-export { JWT_SECRET };
+export function signSyncToken(branch, firmName, staffId = null) {
+  return signToken({ id: `sync_${branch.id}`, firmId: branch.firm_id, firmName, branchId: branch.id, branchName: branch.name, staffId, role: "sync", loginType: "sync" });
+}

@@ -27,10 +27,12 @@ export function groupOtherPaymentTotals(sales) {
 }
 
 export function resolvePaymentAmounts(paymentType, total, cashAmount, posAmount) {
-  const amount = Number(total) || 0;
+  const amount = Number(total);
+  if (!Number.isFinite(amount) || amount < 0) throw new Error("Məbləğ düzgün deyil");
   if (paymentType === "partial") {
-    const cash = Number(cashAmount) || 0;
-    const pos = Number(posAmount) || 0;
+    const cash = Number(cashAmount ?? 0);
+    const pos = Number(posAmount ?? 0);
+    if (!Number.isFinite(cash) || !Number.isFinite(pos) || cash < 0 || pos < 0) throw new Error("Ödəniş məbləği düzgün deyil");
     if (cash <= 0 && pos <= 0) {
       throw new Error("Nakit və ya kart məbləği daxil edin");
     }

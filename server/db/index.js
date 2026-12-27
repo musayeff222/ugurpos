@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { bootstrapAdminPassword, production } from "../utils/securityConfig.js";
 import Database from "better-sqlite3";
 import bcrypt from "bcryptjs";
 import fs from "fs";
@@ -42,16 +44,23 @@ export function getDb() {
       db = createMysqlDb(cfg);
       console.log(`[DB] MySQL: ${cfg.user}@${cfg.host}/${cfg.database}`);
     } else {
+      if (production && (process.env.VERCEL || !process.env.DATA_DIR)) throw new Error("Production requires MySQL or an explicitly configured persistent DATA_DIR");
       db = createSqliteDb();
       console.log("[DB] SQLite:", DB_PATH);
     }
-    initSchema(db);
-    migrateUploadsFromDataDir(DATA_DIR);
-    seedIfEmpty(db);
-    ensureUgurposAdmin(db);
-    normalizeFirmBranding(db);
-    ensureAdminCatalogOnBranches(db);
-    ensureDefaultExpenseTypes(db);
+    if (process.env.DB_AUTO_MIGRATE === "on" || (!production && process.env.DB_AUTO_MIGRATE !== "off")) {
+      initSchema(db);
+      migrateUploadsFromDataDir(DATA_DIR);
+      seedIfEmpty(db);
+      normalizeFirmBranding(db);
+      ensureAdminCatalogOnBranches(db);
+      ensureDefaultExpenseTypes(db);
+    } else {
+      // In production, updating schema/data must be a deliberate maintenance action.
+      if (!db.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").get()) {
+        throw new Error("No administrator found; prepare the database explicitly");
+      }
+    }
   }
   return db;
 }
@@ -129,7 +138,7 @@ export function getDataDir() {
 }
 
 export function uid(prefix = "id") {
-  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  return `${prefix}_${randomUUID()}`;
 }
 
 function seedIfEmpty(database) {
@@ -137,20 +146,23 @@ function seedIfEmpty(database) {
   const userCount = Number(row.c);
   if (userCount > 0) return;
 
+  const password = bootstrapAdminPassword();
   const firmId = "U261269153";
   const branch = ensureDefaultBranch(database, firmId, "ANA HESAP");
   const branchId = branch.id;
 
-  const hash = bcrypt.hashSync("admin123", 10);
+  const hash = bcrypt.hashSync(password, 12);
   database.prepare(
     "INSERT INTO users (id, email, password_hash, firm_id, firm_name, branch, role, branch_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-  ).run("u1", "admin@ugurpos.az", hash, firmId, "İstanbul Çiğköfte", "ANA HESAP", "admin", branchId);
+  ).run("u1", (process.env.BOOTSTRAP_ADMIN_EMAIL || "admin@ugurpos.az").trim().toLowerCase(), hash, firmId, "İstanbul Çiğköfte", "ANA HESAP", "admin", branchId);
 
   const groups = [["g_cigkofte", "Çiğköfte"]];
   const insGroup = database.prepare("INSERT INTO `groups` (id, name, branch_id) VALUES (?, ?, ?)");
   groups.forEach((g) => insGroup.run(g[0], g[1], branchId));
 
   seedCigkofteProducts(database, branchId, DATA_DIR, { uid });
+
+  if (production) return;
 
   database.prepare(`
     INSERT INTO customers (id, name, phone, address, note, credit_limit, debt, purchase_count, last_payment_date, branch_id)
@@ -203,40 +215,7 @@ function seedIfEmpty(database) {
     ('i2', 'Yazarkasa', 'inactive', 'ÖKC entegrasyonu', ?)
   `).run(branchId, branchId);
 
-  console.log("Database seeded. Admin: admin@ugurpos.az / admin123 | Şube varsayılan parola: sube123");
-}
-
-const ADMIN_EMAIL = "admin@ugurpos.az";
-const ADMIN_PASSWORD = "admin123";
-
-function ensureUgurposAdmin(database) {
-  try {
-    const hash = bcrypt.hashSync(ADMIN_PASSWORD, 10);
-    const existing = database.prepare("SELECT * FROM users WHERE email = ?").get(ADMIN_EMAIL);
-    if (existing) {
-      if (existing.role !== "admin") {
-        database.prepare("UPDATE users SET role = ? WHERE email = ?").run("admin", ADMIN_EMAIL);
-      }
-      return;
-    }
-
-    const anyAdmin = database.prepare("SELECT * FROM users WHERE role = 'admin' ORDER BY created_at LIMIT 1").get();
-    const firmId = anyAdmin?.firm_id || "U261269153";
-    const firmName = anyAdmin?.firm_name || "İstanbul Çiğköfte";
-    const branchId =
-      anyAdmin?.branch_id ||
-      database.prepare("SELECT id FROM branches WHERE firm_id = ? ORDER BY name LIMIT 1").get(firmId)?.id ||
-      null;
-
-    database
-      .prepare(
-        "INSERT INTO users (id, email, password_hash, firm_id, firm_name, branch, role, branch_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-      )
-      .run(uid("u"), ADMIN_EMAIL, hash, firmId, firmName, anyAdmin?.branch || "ANA HESAP", "admin", branchId);
-    console.log(`[DB] Admin hesab yaradildi: ${ADMIN_EMAIL}`);
-  } catch (err) {
-    console.warn("[DB] Admin parol yenilemesi atlandi:", err.message);
-  }
+  console.log("Development demo database seeded.");
 }
 
 export function rowToProduct(row) {

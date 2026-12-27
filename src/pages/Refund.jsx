@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useStore } from "../store/StoreContext";
 import PageHeader from "../components/ui/PageHeader";
 import { formatMoney } from "../utils/format";
+import { unitPriceForCart } from "../utils/grams";
 import { runAsync } from "../utils/runAsync";
 
 export default function Refund() {
@@ -18,7 +19,7 @@ export default function Refund() {
       setMessage("Ürün bulunamadı.");
       return;
     }
-    setItems((prev) => [...prev, { productId: product.id, name: product.name, qty: Number(qty), price: product.price1 }]);
+    setItems((prev) => [...prev, { productId: product.id, name: product.name, qty: Number(qty), price: unitPriceForCart(product) }]);
     setBarcode("");
     setQty(1);
     setMessage("");

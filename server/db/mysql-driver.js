@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import mysql from "mysql2/promise";
 import deasync from "deasync";
 
@@ -44,14 +45,11 @@ class MysqlDb {
   constructor(pool) {
     this.dialect = "mysql";
     this.pool = pool;
-    this._txConn = null;
+    this._transactions = new AsyncLocalStorage();
   }
 
   _executor() {
-    if (this._txConn) {
-      return (sql, params) => this._txConn.execute(sql, params);
-    }
-    return (sql, params) => this.pool.execute(sql, params);
+    return (sql, params) => (this._transactions.getStore() || this.pool).execute(sql, params);
   }
 
   prepare(sql) {
@@ -63,9 +61,8 @@ class MysqlDb {
       .split(";")
       .map((s) => s.trim())
       .filter(Boolean);
-    const run = this._txConn
-      ? (statement) => awaitSync(this._txConn.query(statement))
-      : (statement) => awaitSync(this.pool.query(statement));
+    const executor = this._transactions.getStore() || this.pool;
+    const run = (statement) => awaitSync(executor.query(statement));
     for (const statement of statements) {
       run(statement);
     }
@@ -73,19 +70,21 @@ class MysqlDb {
 
   transaction(fn) {
     return (...args) => {
+      if (this._transactions.getStore()) return fn(...args);
       const conn = awaitSync(this.pool.getConnection());
-      const previous = this._txConn;
-      this._txConn = conn;
-      awaitSync(conn.beginTransaction());
       try {
-        const result = fn(...args);
-        awaitSync(conn.commit());
-        return result;
-      } catch (err) {
-        awaitSync(conn.rollback());
-        throw err;
+        awaitSync(conn.beginTransaction());
+        return this._transactions.run(conn, () => {
+          try {
+            const result = fn(...args);
+            awaitSync(conn.commit());
+            return result;
+          } catch (err) {
+            awaitSync(conn.rollback());
+            throw err;
+          }
+        });
       } finally {
-        this._txConn = previous;
         conn.release();
       }
     };

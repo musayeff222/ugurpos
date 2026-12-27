@@ -41,11 +41,13 @@ export function runBusinessDaySchedulerTick() {
 
 export function startBusinessDayScheduler() {
   const intervalMs = Number(process.env.BUSINESS_DAY_SCHEDULER_MS) || 60_000;
-  setInterval(() => {
+  const timer = setInterval(() => {
     try {
       runBusinessDaySchedulerTick();
     } catch (err) {
       console.error("[business-day] scheduler error", err);
     }
   }, intervalMs);
+  timer.unref?.();
+  return timer;
 }

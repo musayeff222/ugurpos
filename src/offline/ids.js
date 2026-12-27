@@ -1,4 +1,4 @@
 export function newClientId(prefix = "off") {
-  const rand = Math.random().toString(36).slice(2, 10);
+  const rand = crypto.randomUUID();
   return `${prefix}_${Date.now()}_${rand}`;
 }

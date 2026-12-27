@@ -183,11 +183,11 @@ router.post("/raw-materials/:id/stock", (req, res) => {
   const existing = db.prepare("SELECT * FROM raw_materials WHERE id = ? AND branch_id = ?").get(req.params.id, req.branchId);
   if (!existing) return res.status(404).json({ error: "Xammal tapılmadı" });
   const qty = Number(req.body.qty);
-  if (Number.isNaN(qty) || qty <= 0) return res.status(400).json({ error: "Stok miqdarı düzgün deyil" });
-  const next = Number(existing.stock || 0) + qty;
+  if (!Number.isFinite(qty) || qty <= 0) return res.status(400).json({ error: "Stok miqdarı düzgün deyil" });
   const createdAt = new Date().toISOString();
   const tx = db.transaction(() => {
-    db.prepare("UPDATE raw_materials SET stock = ? WHERE id = ? AND branch_id = ?").run(next, existing.id, req.branchId);
+    db.prepare("UPDATE raw_materials SET stock = stock + ? WHERE id = ? AND branch_id = ?").run(qty, existing.id, req.branchId);
+    const next = db.prepare("SELECT stock FROM raw_materials WHERE id = ?").get(existing.id).stock;
     insertMovement(db, {
       branchId: req.branchId,
       materialId: existing.id,
@@ -275,7 +275,18 @@ router.post("/batches", (req, res) => {
   }
   if (!productName) return res.status(400).json({ error: "Məhsul seçin" });
   const items = Array.isArray(req.body.items) ? req.body.items : [];
-  const usedItems = items.filter((item) => Number(item.qty) > 0);
+  const quantities = new Map();
+  for (const item of items) {
+    const rawId = String(item?.rawMaterialId || "").trim();
+    const qty = Number(item?.qty);
+    if (!rawId || !Number.isFinite(qty) || qty <= 0) {
+      return res.status(400).json({ error: "Xammal miqdarı düzgün deyil" });
+    }
+    const sum = (quantities.get(rawId) || 0) + qty;
+    if (!Number.isFinite(sum)) return res.status(400).json({ error: "Xammal miqdarı düzgün deyil" });
+    quantities.set(rawId, sum);
+  }
+  const usedItems = [...quantities].map(([rawMaterialId, qty]) => ({ rawMaterialId, qty }));
   if (!usedItems.length) return res.status(400).json({ error: "Ən az bir xammal miqdarı yazın" });
 
   const createdAt = new Date().toISOString();
@@ -302,11 +313,13 @@ router.post("/batches", (req, res) => {
       const insertItem = db.prepare(
         "INSERT INTO production_batch_items (id, batch_id, raw_material_id, raw_material_name, qty) VALUES (?, ?, ?, ?, ?)"
       );
-      const updateStock = db.prepare("UPDATE raw_materials SET stock = ? WHERE id = ? AND branch_id = ?");
+      const updateStock = db.prepare("UPDATE raw_materials SET stock = stock - ? WHERE id = ? AND branch_id = ? AND stock >= ?");
       lines.forEach((line) => {
-        const next = Number(line.material.stock || 0) - line.used;
+        if (!updateStock.run(line.used, line.material.id, req.branchId, line.used).changes) {
+          throw new Error("Xammal stokda yetərli deyil");
+        }
+        const next = db.prepare("SELECT stock FROM raw_materials WHERE id = ?").get(line.material.id).stock;
         insertItem.run(uid("pbi"), id, line.material.id, line.material.name, line.used);
-        updateStock.run(next, line.material.id, req.branchId);
         insertMovement(db, {
           branchId: req.branchId,
           materialId: line.material.id,
@@ -347,8 +360,7 @@ router.post("/products/:id/ready", (req, res) => {
   if (!Number.isFinite(qtyGrams) || qtyGrams <= 0) {
     return res.status(400).json({ error: "Qram miqdarı düzgün deyil" });
   }
-  const next = Number(product.ready_stock || 0) + qtyGrams;
-  db.prepare("UPDATE production_products SET ready_stock = ? WHERE id = ? AND branch_id = ?").run(next, product.id, req.branchId);
+  db.prepare("UPDATE production_products SET ready_stock = ready_stock + ? WHERE id = ? AND branch_id = ?").run(qtyGrams, product.id, req.branchId);
   res.json(rowToProduct(db.prepare("SELECT * FROM production_products WHERE id = ?").get(product.id)));
 });
 
@@ -405,7 +417,7 @@ router.post("/transfer", (req, res) => {
   if (!Number.isFinite(qtyGrams) || qtyGrams <= 0) return res.status(400).json({ error: "Qram miqdarı düzgün deyil" });
 
   const source = db.prepare("SELECT * FROM branches WHERE id = ?").get(req.branchId);
-  const target = db.prepare("SELECT * FROM branches WHERE id = ? AND firm_id = ?").get(targetBranchId, source?.firm_id);
+  const target = db.prepare("SELECT * FROM branches WHERE id = ? AND firm_id = ? AND active = 1").get(targetBranchId, source?.firm_id);
   if (!source || !target) return res.status(404).json({ error: "Şube tapılmadı" });
   if (String(target.kind || "") === "production") {
     return res.status(400).json({ error: "İstehsalat şubesinə göndərilə bilməz" });
@@ -423,11 +435,9 @@ router.post("/transfer", (req, res) => {
 
   try {
     const tx = db.transaction(() => {
-      db.prepare("UPDATE production_products SET ready_stock = ? WHERE id = ? AND branch_id = ?").run(
-        ready - qtyGrams,
-        product.id,
-        req.branchId
-      );
+      if (!db.prepare("UPDATE production_products SET ready_stock = ready_stock - ? WHERE id = ? AND branch_id = ? AND ready_stock >= ?").run(qtyGrams, product.id, req.branchId, qtyGrams).changes) {
+        throw new Error("Yetərli hazır stok yoxdur");
+      }
 
       reconcileProductionGramStock(db, target.id);
       const added = addProductionGrams(db, target.id, product.name, qtyGrams);
@@ -467,7 +477,7 @@ router.post("/transfer", (req, res) => {
     targetBranchName: target.name,
     targetProductId,
     targetStockAfter,
-    readyStock: ready - qtyGrams,
+    readyStock: Number(db.prepare("SELECT ready_stock FROM production_products WHERE id = ?").get(product.id).ready_stock),
   });
 });
 
@@ -495,9 +505,9 @@ router.post("/warehouse", (req, res) => {
     )
     .get(req.branchId, name);
   if (existing) {
-    const next = Number(existing.stock || 0) + stock;
-    db.prepare("UPDATE production_warehouse SET stock = ?, unit = ? WHERE id = ? AND branch_id = ?").run(
-      next,
+    if (Number(existing.stock) > 0 && existing.unit !== unit) return res.status(400).json({ error: "Stok vahidini dəyişmək olmaz" });
+    db.prepare("UPDATE production_warehouse SET stock = stock + ?, unit = ? WHERE id = ? AND branch_id = ?").run(
+      stock,
       unit,
       existing.id,
       req.branchId
@@ -543,7 +553,7 @@ router.post("/warehouse/transfer", (req, res) => {
   if (!Number.isFinite(qty) || qty <= 0) return res.status(400).json({ error: "Miqdar düzgün deyil" });
 
   const source = db.prepare("SELECT * FROM branches WHERE id = ?").get(req.branchId);
-  const target = db.prepare("SELECT * FROM branches WHERE id = ? AND firm_id = ?").get(targetBranchId, source?.firm_id);
+  const target = db.prepare("SELECT * FROM branches WHERE id = ? AND firm_id = ? AND active = 1").get(targetBranchId, source?.firm_id);
   if (!source || !target) return res.status(404).json({ error: "Şube tapılmadı" });
   if (String(target.kind || "") === "production") {
     return res.status(400).json({ error: "İstehsalat şubesinə göndərilə bilməz" });
@@ -563,11 +573,9 @@ router.post("/warehouse/transfer", (req, res) => {
 
   try {
     const tx = db.transaction(() => {
-      db.prepare("UPDATE production_warehouse SET stock = ? WHERE id = ? AND branch_id = ?").run(
-        stock - qty,
-        item.id,
-        req.branchId
-      );
+      if (!db.prepare("UPDATE production_warehouse SET stock = stock - ? WHERE id = ? AND branch_id = ? AND stock >= ?").run(qty, item.id, req.branchId, qty).changes) {
+        throw new Error("Yetərli stok yoxdur");
+      }
       const added = addBranchPieceStock(db, target.id, item.name, qty, item.unit || "Adet");
       targetProductId = added.id;
       targetStockAfter = added.stock;
@@ -613,7 +621,7 @@ router.post("/warehouse/transfer", (req, res) => {
     targetBranchName: target.name,
     targetProductId,
     targetStockAfter,
-    warehouseStock: stock - qty,
+    warehouseStock: Number(db.prepare("SELECT stock FROM production_warehouse WHERE id = ?").get(item.id).stock),
   });
 });
 
@@ -625,9 +633,8 @@ router.post("/warehouse/:id/stock", (req, res) => {
   if (!existing) return res.status(404).json({ error: "Anbar məhsulu tapılmadı" });
   const qty = Number(req.body.qty ?? req.body.stock);
   if (!Number.isFinite(qty) || qty <= 0) return res.status(400).json({ error: "Stok miqdarı düzgün deyil" });
-  const next = Number(existing.stock || 0) + qty;
-  db.prepare("UPDATE production_warehouse SET stock = ? WHERE id = ? AND branch_id = ?").run(
-    next,
+  db.prepare("UPDATE production_warehouse SET stock = stock + ? WHERE id = ? AND branch_id = ?").run(
+    qty,
     existing.id,
     req.branchId
   );

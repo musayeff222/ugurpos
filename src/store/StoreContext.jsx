@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useOffline } from "../offline/OfflineContext";
-import { api } from "../api/client";
+import { api, getToken, OFFLINE_SESSION_TOKEN } from "../api/client";
 import { createDefaultState } from "./defaults";
 import { loadStateCache, saveStateCache } from "../offline/cache";
 import { enqueueItem, mergeQueueIntoState } from "../offline/queue";
@@ -12,7 +12,7 @@ import { buildLocalCashWithdrawal, buildLocalExpense, buildLocalSale } from "../
 const StoreContext = createContext(null);
 
 function applyState(branchId, data) {
-  const merged = mergeQueueIntoState(data);
+  const merged = mergeQueueIntoState(data, branchId);
   saveStateCache(branchId, merged);
   return merged;
 }
@@ -34,7 +34,7 @@ export function StoreProvider({ children }) {
     } catch (err) {
       const cached = loadStateCache(activeBranchId);
       if (cached) {
-        const merged = mergeQueueIntoState(cached);
+        const merged = mergeQueueIntoState(cached, activeBranchId);
         setState(merged);
         if (!isNetworkError(err)) setError(err.message);
         return merged;
@@ -115,15 +115,15 @@ export function StoreProvider({ children }) {
       completeSale: async (payload) => {
         const clientSaleId = payload.clientSaleId || newClientId("sale");
         const createdAt = payload.createdAt || new Date().toISOString();
-        const body = { ...payload, clientSaleId, createdAt };
+        const body = { ...payload, clientSaleId, createdAt, staffId: activeStaffId };
         const keepLocal = () => {
           const local = buildLocalSale(body, clientSaleId);
-          enqueueItem({ id: clientSaleId, type: "sale", payload: body, local });
+          enqueueItem({ id: clientSaleId, type: "sale", branchId: activeBranchId, payload: body, local });
           const next = applyState(activeBranchId, { ...state });
           setState(next);
           return local;
         };
-        if (!isAppOnline()) return keepLocal();
+        if (!isAppOnline() || getToken() === OFFLINE_SESSION_TOKEN) return keepLocal();
         try {
           const sale = await api.createSale(body);
           await refresh();
@@ -203,15 +203,16 @@ export function StoreProvider({ children }) {
 
       addExpense: async (entry) => {
         const clientId = entry.clientId || newClientId("exp");
-        const body = { ...entry, clientId };
+        const body = { ...entry, clientId, staffId: activeStaffId };
         try {
+          if (getToken() === OFFLINE_SESSION_TOKEN) throw Object.assign(new Error("offline session"), { offline: true });
           const created = await api.createExpense(body);
           await refresh();
           return created;
         } catch (err) {
           if (!isNetworkError(err)) throw err;
           const local = buildLocalExpense(body, clientId);
-          enqueueItem({ id: clientId, type: "expense", payload: body, local });
+          enqueueItem({ id: clientId, type: "expense", branchId: activeBranchId, payload: body, local });
           const next = applyState(activeBranchId, { ...state });
           setState(next);
           return local;
@@ -229,13 +230,14 @@ export function StoreProvider({ children }) {
           staffName: payload.staffName || activeStaffName || "",
         };
         try {
+          if (getToken() === OFFLINE_SESSION_TOKEN) throw Object.assign(new Error("offline session"), { offline: true });
           const created = await api.createCashWithdrawal(body);
           await refresh();
           return created;
         } catch (err) {
           if (!isNetworkError(err)) throw err;
           const local = buildLocalCashWithdrawal(body, clientId, activeStaffName);
-          enqueueItem({ id: clientId, type: "cash-withdrawal", payload: body, local });
+          enqueueItem({ id: clientId, type: "cash-withdrawal", branchId: activeBranchId, payload: body, local });
           const next = applyState(activeBranchId, { ...state });
           setState(next);
           return local;

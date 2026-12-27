@@ -10,8 +10,8 @@ export function getOrCreateDeviceId() {
     if (!id) {
       const rand =
         typeof crypto !== "undefined" && crypto.randomUUID
-          ? crypto.randomUUID().replace(/-/g, "").slice(0, 12)
-          : Math.random().toString(36).slice(2, 14);
+          ? crypto.randomUUID().replace(/-/g, "")
+          : Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, "0")).join("");
       id = `dev_${Date.now()}_${rand}`;
       localStorage.setItem(DEVICE_KEY, id);
     }

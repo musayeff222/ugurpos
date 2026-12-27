@@ -88,9 +88,6 @@ export function migrateEleman(db) {
   addColumnIfMissing(db, "eleman_stock", "unit_cost", `${money} NOT NULL DEFAULT 0`);
   addColumnIfMissing(db, "eleman_products", "franchise_percent", `${money} NOT NULL DEFAULT 0`);
   addColumnIfMissing(db, "eleman_cash", "wallet", `${text} NOT NULL DEFAULT 'main'`);
-  addColumnIfMissing(db, "eleman_deliveries", "channel", `${text} NOT NULL DEFAULT 'branch'`);
-  addColumnIfMissing(db, "eleman_deliveries", "pay_type", `${text} NOT NULL DEFAULT ''`);
-  addColumnIfMissing(db, "eleman_deliveries", "paid_amount", `${money} NOT NULL DEFAULT 0`);
   tryExec(
     db,
     `CREATE TABLE IF NOT EXISTS eleman_franchise_payments (
@@ -140,6 +137,9 @@ export function migrateEleman(db) {
       accepted_at ${text}
     )${tableTail}`
   );
+  addColumnIfMissing(db, "eleman_deliveries", "channel", `${text} NOT NULL DEFAULT 'branch'`);
+  addColumnIfMissing(db, "eleman_deliveries", "pay_type", `${text} NOT NULL DEFAULT ''`);
+  addColumnIfMissing(db, "eleman_deliveries", "paid_amount", `${money} NOT NULL DEFAULT 0`);
   tryExec(
     db,
     `CREATE TABLE IF NOT EXISTS eleman_delivery_lines (

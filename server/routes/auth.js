@@ -1,8 +1,9 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
+import { isRetiredPassword, production } from "../utils/securityConfig.js";
 import { getDb } from "../db/index.js";
 import { rowToBranch } from "../db/migrate-branches.js";
-import { signAdminToken, signBranchToken, signElemanToken, signStaffToken, authMiddleware } from "../middleware/auth.js";
+import { signAdminToken, signBranchToken, signElemanToken, signStaffToken, signSyncToken, authMiddleware } from "../middleware/auth.js";
 import { getBranchesForFirm } from "../middleware/branch.js";
 import { verifyBranchPassword, findActiveBranchByLogin } from "../utils/branchAuth.js";
 import { logActivity } from "../utils/activityLog.js";
@@ -79,13 +80,13 @@ function buildStaffResponse(db, staff, branch) {
 
 router.post("/login", (req, res) => {
   const { email, password } = req.body;
-  if (!email || !password) {
+  if (typeof email !== "string" || typeof password !== "string" || !email.trim() || !password || Buffer.byteLength(password) > 72) {
     return res.status(400).json({ error: "Email and password required" });
   }
 
   const db = getDb();
   const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email.trim().toLowerCase());
-  if (!user || !bcrypt.compareSync(password, user.password_hash)) {
+  if (!user || user.role !== "admin" || (production && isRetiredPassword(password)) || !bcrypt.compareSync(password, user.password_hash)) {
     return res.status(401).json({ error: "Invalid credentials" });
   }
 
@@ -108,14 +109,14 @@ router.post("/login", (req, res) => {
 
 router.post("/branch-login", (req, res) => {
   const { email, password } = req.body;
-  if (!email?.trim() || !password) {
+  if (typeof email !== "string" || typeof password !== "string" || !email.trim() || !password || Buffer.byteLength(password) > 72) {
     return res.status(400).json({ error: "E-posta ve parola gerekli" });
   }
 
   const db = getDb();
   const branch = findActiveBranchByLogin(db, email);
 
-  if (!branch || !verifyBranchPassword(password, branch.password_hash)) {
+  if (!branch || (production && isRetiredPassword(password)) || !verifyBranchPassword(password, branch.password_hash)) {
     return res.status(401).json({ error: "Invalid credentials" });
   }
 
@@ -186,7 +187,7 @@ router.get("/staff-for-login", (req, res) => {
 
 router.post("/staff-login", (req, res) => {
   const { login, password, staffId } = req.body;
-  if (!password) {
+  if (typeof password !== "string" || !password || Buffer.byteLength(password) > 72) {
     return res.status(400).json({ error: "Login ve parola gerekli" });
   }
 
@@ -239,7 +240,7 @@ function isDesktopClient(req) {
 }
 
 router.get("/offline-staff", authMiddleware, (req, res) => {
-  if (!isDesktopClient(req)) return res.status(404).json({ error: "Not found" });
+  if (!["branch", "staff"].includes(req.user.role) || !isDesktopClient(req)) return res.status(404).json({ error: "Not found" });
   const branchId = req.user?.branchId;
   if (!branchId) return res.status(403).json({ error: "Şube seçimi gerekli" });
 
@@ -250,17 +251,20 @@ router.get("/offline-staff", authMiddleware, (req, res) => {
   }
 
   const firmName = getFirmName(db, branch.firm_id);
+  const ownStaffId = req.user.role === "staff" ? req.user.staffId : null;
   const rows = db
     .prepare(
       `SELECT id, name, surname, login, role, can_cash_expense, password_hash
        FROM staff
        WHERE branch_id = ? AND active = 1 AND password_hash IS NOT NULL AND password_hash != ''
+       ${ownStaffId ? 'AND id = ?' : ''}
        ORDER BY name, surname`
     )
-    .all(branch.id);
+    .all(...(ownStaffId ? [branch.id, ownStaffId] : [branch.id]));
 
   res.json({
-    syncToken: signBranchToken(branch, firmName),
+    syncToken: signSyncToken(branch, firmName, ownStaffId),
+    syncStaffId: ownStaffId,
     branch: {
       id: branch.id,
       firmId: branch.firm_id,
