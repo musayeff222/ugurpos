@@ -1,3 +1,4 @@
+import DesignSwitch from "../components/DesignSwitch";
 import { useEffect, useState } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -367,6 +368,7 @@ export default function AdminLayout() {
             <span>UgurPOS Console</span>
           </div>
           <div className="admin-mobile-header__actions">
+            <DesignSwitch compact />
             <button
               type="button"
               className={`admin-icon-btn ${searchOpen ? "is-active" : ""}`}
@@ -425,6 +427,7 @@ export default function AdminLayout() {
             />
           </form>
           <div className="erp-topbar__right">
+            <DesignSwitch />
             <SyncStatus />
             <Link to="/admin/activity" className="erp-bell" aria-label="Bildirimler">
               <i className="fa fa-bell-o" />

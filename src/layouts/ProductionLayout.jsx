@@ -1,3 +1,4 @@
+import DesignSwitch from "../components/DesignSwitch";
 import { useState } from "react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -109,6 +110,7 @@ export default function ProductionLayout() {
         </button>
         <nav className="prod-nav">{renderNav(() => setMobileOpen(false))}</nav>
         <div className="prod-sidebar__foot">
+          <DesignSwitch compact={collapsed && !mobileOpen} />
           <button type="button" className="prod-logout" onClick={handleLogout}>
             <i className="fa fa-sign-out" />
             {showText && <span>{viewingAsAdmin ? "Admin panele dön" : "Çıxış"}</span>}
