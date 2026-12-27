@@ -112,38 +112,6 @@ export function migrateBusiness(db) {
     /* ignore */
   }
 
-  if (db.dialect === "mysql") {
-    try {
-      db.exec(`
-        CREATE TABLE IF NOT EXISTS branch_notifications (
-          id VARCHAR(64) PRIMARY KEY,
-          branch_id VARCHAR(64) NOT NULL,
-          type VARCHAR(40) NOT NULL,
-          title VARCHAR(255) NOT NULL,
-          detail TEXT,
-          created_at VARCHAR(40) NOT NULL,
-          read_at VARCHAR(40),
-          INDEX idx_branch_notifications_branch (branch_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-      `);
-    } catch {
-      /* already exists */
-    }
-  } else {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS branch_notifications (
-        id TEXT PRIMARY KEY,
-        branch_id TEXT NOT NULL,
-        type TEXT NOT NULL,
-        title TEXT NOT NULL,
-        detail TEXT,
-        created_at TEXT NOT NULL,
-        read_at TEXT
-      );
-      CREATE INDEX IF NOT EXISTS idx_branch_notifications_branch ON branch_notifications(branch_id);
-    `);
-  }
-
   addColumnIfMissing(
     db,
     "staff",

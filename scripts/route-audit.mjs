@@ -58,13 +58,22 @@ try {
       p.on('pageerror',e=>errors.push(e.message));
       p.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url().replace(base,''))});
       try{
-        await p.goto(base+route,{timeout:8000});await p.waitForTimeout(550);
-        let info=await p.evaluate(()=>[location.pathname,document.documentElement.scrollWidth-innerWidth,document.body.innerText.trim().length]);
+        await p.goto(base+route,{timeout:15000});
+        await p.waitForFunction(() => {
+          const text = document.body.innerText.trim();
+          return text && text !== "Yüklənir…";
+        }, null, {timeout:8000});
+        await p.waitForTimeout(550);
+        const [path, overflow, length] = await p.evaluate(() => [
+          location.pathname, document.documentElement.scrollWidth - innerWidth,
+          document.body.innerText.trim().length
+        ]);
         count++;
-        if(errors.length || info[1]>1 || !info[2] || info[0]!==route) {
-          console.log(JSON.stringify([width,route,...info,errors]));
+        const expected = route === "/qorders" ? "/web-orders" : route;
+        if (errors.length || overflow > 1 || !length || path !== expected) {
+          failures++;
+          console.log(JSON.stringify({width, route, path, overflow, length, errors}));
         }
-        if(errors.some(x=>!/^\d{3} /.test(x)) || !info[2]) failures++;
       }catch(e){failures++;console.log('ERR',route,e.message)}finally{await p.close()}
     }));
     await ctx.close();

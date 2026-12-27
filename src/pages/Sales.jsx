@@ -86,7 +86,6 @@ export default function Sales() {
   const [shiftLocked, setShiftLocked] = useState(() => readShiftLocked());
   const [gramProduct, setGramProduct] = useState(null);
   const [gramQty, setGramQty] = useState("");
-  const [notifications, setNotifications] = useState([]);
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [expenseLoading, setExpenseLoading] = useState(false);
   const [cashRegisterBalance, setCashRegisterBalance] = useState(null);
@@ -321,35 +320,6 @@ export default function Sales() {
   useEffect(() => {
     if (shiftLocked) setShiftEndStep("summary");
   }, [shiftLocked]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const loadNotifications = async () => {
-      try {
-        const rows = await api.getBranchNotifications({ unread: "1" });
-        if (!cancelled) setNotifications(Array.isArray(rows) ? rows : []);
-      } catch {
-        if (!cancelled) setNotifications([]);
-      }
-    };
-    loadNotifications();
-    const timer = setInterval(loadNotifications, 20000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [user?.branchId]);
-
-
-  const dismissNotifications = async () => {
-    const ids = notifications.map((n) => n.id);
-    setNotifications([]);
-    try {
-      await api.markBranchNotificationsRead(ids.length ? { ids } : {});
-    } catch {
-      /* ignore */
-    }
-  };
 
   const setCartForTab = (updater) => {
     setCarts((prev) => {
@@ -757,22 +727,6 @@ export default function Sales() {
 
   return (
     <div className={`sales-page bp-sales sales-terminal dzy-sales dzy-sales--${mobileView}`}>
-      {notifications.length > 0 && (
-        <div className="alert alert-info sales-alert sales-stock-alert">
-          <div>
-            {notifications.slice(0, 3).map((n) => (
-              <p key={n.id}>
-                <strong>{n.title}</strong>
-                {n.detail ? ` — ${n.detail}` : ""}
-              </p>
-            ))}
-            {notifications.length > 3 && <small>+{notifications.length - 3} digər bildiriş</small>}
-          </div>
-          <button type="button" onClick={dismissNotifications}>
-            Oxundu
-          </button>
-        </div>
-      )}
       {message && (
         <div className="alert alert-info sales-alert">
           {message}

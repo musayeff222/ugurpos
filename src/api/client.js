@@ -108,12 +108,6 @@ export const api = {
   updateBranch: (id, patch) => request(`/admin/branches/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
   deleteBranch: (id) => request(`/admin/branches/${id}`, { method: "DELETE" }),
 
-  getBranchNotifications: (params = {}) => {
-    const q = new URLSearchParams(params).toString();
-    return request(`/notifications${q ? `?${q}` : ""}`);
-  },
-  markBranchNotificationsRead: (payload = {}) =>
-    request("/notifications/read", { method: "POST", body: JSON.stringify(payload) }),
   getAdminStaff: () => request("/admin/staff"),
   createAdminStaff: (payload) => request("/admin/staff", { method: "POST", body: JSON.stringify(payload) }),
   updateAdminStaff: (id, payload) =>

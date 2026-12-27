@@ -237,7 +237,7 @@ test("removed modules leave no tables in a fresh database and no working routes"
   const tables=db.prepare(testMysql
     ? "SELECT table_name AS name FROM information_schema.tables WHERE table_schema=DATABASE()"
     : "SELECT name FROM sqlite_master WHERE type='table'").all();
-  assert.deepEqual(tables.filter(t=>/^(eleman_|account_|production_|raw_material)/.test(t.name)),[]);
+  assert.deepEqual(tables.filter(t=>/^(eleman_|account_|production_|raw_material|branch_notifications)/.test(t.name)),[]);
   for (const route of ["/admin/accounting","/admin/eleman/people","/production/summary","/eleman/overview","/admin/catalog/production-ingredients"]) {
     const res=await fetch(base+route,{headers:{Authorization:"Bearer "+admin}});
     assert.equal(res.status,404,route);

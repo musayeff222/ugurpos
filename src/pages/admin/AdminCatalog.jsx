@@ -36,7 +36,7 @@ export default function AdminCatalog() {
   const recipeIngredientChoices = useMemo(() => {
     const seen = new Set();
     const choices = [];
-    const push = (name, group) => {
+    const push = (name) => {
       const label = String(name || "").trim();
       if (!label) return;
       const key = label.toLocaleLowerCase("tr-TR");
@@ -45,12 +45,12 @@ export default function AdminCatalog() {
         return;
       }
       seen.add(key);
-      choices.push({ name: label, group });
+      choices.push({ name: label });
     };
-    for (const name of ingredientOptions.catalog || []) push(name, "Admin məhsulları");
+    for (const name of ingredientOptions.catalog || []) push(name);
     for (const product of products) {
       if (product.id === editId) continue;
-      push(product.name, "Admin məhsulları");
+      push(product.name);
     }
     return choices;
   }, [ingredientOptions, products, editId]);
@@ -400,7 +400,7 @@ export default function AdminCatalog() {
             </div>
           )}
           <fieldset className="catalog-branches">
-            <legend>İstehsalat tərkibi</legend>
+            <legend>Məhsulun tərkibi</legend>
             <p className="hint-text">
               Satışda seçilən məhsullar stokdan çıxır. Məsələn dürüm üçün çiy köftə (qram) və ayran (ədəd).
             </p>
@@ -418,18 +418,8 @@ export default function AdminCatalog() {
                   }
                 >
                   <option value="">Məhsul seçin</option>
-                  <optgroup label="İstehsalat">
-                    {recipeIngredientChoices
-                      .filter((choice) => choice.group === "İstehsalat")
-                      .map((choice) => (
-                        <option key={`p-${choice.name}`} value={choice.name}>
-                          {choice.name}
-                        </option>
-                      ))}
-                  </optgroup>
                   <optgroup label="Admin məhsulları">
                     {recipeIngredientChoices
-                      .filter((choice) => choice.group === "Admin məhsulları")
                       .map((choice) => (
                         <option key={`c-${choice.name}`} value={choice.name}>
                           {choice.name}

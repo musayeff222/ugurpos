@@ -24,7 +24,7 @@ function salePaymentLabel(sale) {
 
 const TABS = [
   { id: "stock", label: "Anbar" },
-  { id: "sold", label: "Satılmış / İstehsalat" },
+  { id: "sold", label: "Satılmış ürünler" },
   { id: "cash", label: "Kasa" },
   { id: "expenses", label: "Xərclər" },
   { id: "reports", label: "Hesabat" },

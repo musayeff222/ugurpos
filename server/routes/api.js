@@ -51,7 +51,7 @@ router.use((req, res, next) => {
   if (!["admin", "branch", "staff", "sync"].includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
   if (req.user.role === "staff" && !["GET", "HEAD"].includes(req.method)) {
     const permitted = [
-      ["POST", /^\/(sales|customers|cash-withdrawals|expense|staff\/shifts\/(open|close)|staff\/end-shift|notifications\/read)$/],
+      ["POST", /^\/(sales|customers|cash-withdrawals|expense|staff\/shifts\/(open|close)|staff\/end-shift)$/],
       ["PATCH", /^\/(sales|qr-orders)\/[^/]+$/],
       ["POST", /^\/customers\/[^/]+\/payments$/],
     ];
@@ -1418,48 +1418,6 @@ router.patch("/qr-orders/:id", (req, res) => {
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
-});
-
-router.get("/notifications", (req, res) => {
-  const db = getDb();
-  const unreadOnly = String(req.query.unread || "") === "1";
-  let sql = "SELECT * FROM branch_notifications WHERE branch_id = ?";
-  if (unreadOnly) sql += " AND read_at IS NULL";
-  sql += " ORDER BY created_at DESC LIMIT 30";
-  try {
-    const rows = db.prepare(sql).all(req.branchId).map((row) => ({
-      id: row.id,
-      type: row.type,
-      title: row.title,
-      detail: row.detail || "",
-      createdAt: row.created_at,
-      readAt: row.read_at || null,
-    }));
-    res.json(rows);
-  } catch {
-    res.json([]);
-  }
-});
-
-router.post("/notifications/read", (req, res) => {
-  const db = getDb();
-  const now = new Date().toISOString();
-  const ids = Array.isArray(req.body.ids) ? req.body.ids.filter(Boolean) : [];
-  try {
-    if (ids.length) {
-      const stmt = db.prepare(
-        "UPDATE branch_notifications SET read_at = ? WHERE id = ? AND branch_id = ? AND read_at IS NULL"
-      );
-      ids.forEach((id) => stmt.run(now, id, req.branchId));
-    } else {
-      db.prepare(
-        "UPDATE branch_notifications SET read_at = ? WHERE branch_id = ? AND read_at IS NULL"
-      ).run(now, req.branchId);
-    }
-  } catch {
-    /* table missing */
-  }
-  res.json({ ok: true });
 });
 
 export default router;

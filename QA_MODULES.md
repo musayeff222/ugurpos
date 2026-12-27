@@ -1,11 +1,11 @@
-# UgurPOS module regression run
+# UgurPOS core verification
 
-Local isolated SQLite, Node 22; no production data or server access.
+Use disposable databases and synthetic records. Keep production data out of CI.
 
-- 20 automated tests passed, 0 failed (HTTP API and unit tests).
-- Admin/branch accounts, cashier access, valid and invalid sales, refunds, offline identity and queue, employee purchase and franchise delivery, production recipes, warehouse transfers, cash registers, supplier debt, QR order access/status/inventory.
-- Vite build and dist verification passed, Electron app staging and main/preload syntax checks passed.
-- QR acceptance now requires sufficient inventory (or recipe ingredients), is idempotent, and is transactional; inactive production destinations are rejected. Financial purchase validation rejects negative prices.
-- Windows build workflow is manual and creates four separate x64 installer artifacts; the workflow has not been run. It does not deploy software. Unsigned installer output may trigger Windows SmartScreen.
-- Actual Windows install, receipt/printer tests, full browser visual tests (Chromium download HTTP 403), and real MySQL/Hostinger tests remain pending. Do not treat the current checks as production release approval.
-- Desktop currently targets cigkofte.az; updated server and clients must be tested together before distributing installers. Never launch a production-facing build for test transactions.
+- Run `npm test` with Node 22 for the SQLite API suite, payment and stock rules, offline queue, design preferences and retired module checks.
+- The MySQL CI job runs the same suite against an empty, disposable MySQL 8 database. This does not cover existing installation upgrades.
+- Run `npm run build` before browser tests. With Playwright Chromium installed, run `node scripts/route-audit.mjs` and `node scripts/design-smoke.mjs`. These start a temporary local server and block off-site browser requests.
+- Route checks cover initial rendering, browser errors, horizontal overflow and redirects. They do not exercise every control or verify the content of printed receipts.
+- The sales terminal, branch management, cashier shifts, franchise, QR orders and catalog recipes remain available. No manufacturing transfers supply new stock. Review stock on hand and recipe links before rollout.
+- Existing historical module tables are left in place. New installations omit them. Check a backup of an existing installation before switching versions.
+- Windows installation, actual printers, power loss, simultaneous terminals and offline reconciliation require separate verification.

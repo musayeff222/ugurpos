@@ -2332,17 +2332,6 @@
   color: #706e6b;
 }
 
-.sales-stock-alert {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  justify-content: space-between;
-}
-
-.sales-stock-alert p {
-  margin: 0 0 4px;
-}
-
 .dzy-product-card strong {
   color: #24608e;
   font-size: 16px;
