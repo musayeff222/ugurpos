@@ -1,6 +1,8 @@
 name: UgurPOS Windows installers
 on:
   workflow_dispatch:
+  push:
+    branches: [hardening/ugurpos-audit]
 permissions:
   contents: read
 jobs:
@@ -35,6 +37,18 @@ jobs:
       - run: npm --prefix desktop run ${{ matrix.script }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Verify installer on a clean Windows runner (no app launch)
+        shell: pwsh
+        run: |
+          $installer = @(Get-ChildItem desktop/dist -Filter "UgurPOS-*-Setup-*.exe")
+          if ($installer.Count -ne 1) { throw "Expected one installer" }
+          $destination = Join-Path $env:RUNNER_TEMP "ugurpos-install-smoke"
+          $process = Start-Process -FilePath $installer[0].FullName -ArgumentList "/S", "/D=$destination" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }
+          if (-not (Test-Path (Join-Path $destination "resources/app/index.html"))) { throw "Missing packaged app" }
+          if (-not (Test-Path (Join-Path $destination "resources/app.asar"))) { throw "Missing Electron archive" }
+          if (-not (Get-ChildItem $destination -Filter "UgurPOS*.exe")) { throw "Missing executable" }
+          Get-FileHash $installer[0].FullName -Algorithm SHA256
       - uses: actions/upload-artifact@v4
         with:
           name: UgurPOS-${{ matrix.profile }}-Windows-x64

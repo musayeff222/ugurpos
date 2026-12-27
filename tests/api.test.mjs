@@ -8,6 +8,19 @@ import bcrypt from "bcryptjs";
 const secret = randomBytes(32).toString("hex");
 let db, server, base, dir, admin, staff, branch, product, otherStaff, sync;
 const password = randomBytes(18).toString("base64url");
+const testMysql = process.env.UGURPOS_TEST_MYSQL === "1";
+async function configureMysqlTest() {
+  // Only a disposable local schema is accepted; refuse preexisting data.
+  const cfg = {host:"127.0.0.1",port:3306,user:"ugurpos_ci",password:process.env.UGURPOS_CI_DB_PASSWORD,database:"ugurpos_ci"};
+  if (!cfg.password) throw new Error("UGURPOS_CI_DB_PASSWORD required");
+  const {default:mysql} = await import("mysql2/promise");
+  const conn = await mysql.createConnection(cfg);
+  try {
+    const [rows] = await conn.execute("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = ?",[cfg.database]);
+    assert.equal(Number(rows[0].n),0,"MySQL test schema must be empty");
+  } finally { await conn.end(); }
+  Object.assign(process.env,{DB_DRIVER:"mysql",MYSQL_HOST:cfg.host,MYSQL_PORT:String(cfg.port),MYSQL_USER:cfg.user,MYSQL_PASSWORD:cfg.password,MYSQL_DATABASE:cfg.database});
+}
 async function request(route, {token, body, method, headers = {}} = {}) {
   const res = await fetch(base + route, {
     method: method || (body ? "POST" : "GET"),
@@ -19,8 +32,8 @@ async function request(route, {token, body, method, headers = {}} = {}) {
 before(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), "ugurpos-test-"));
   Object.assign(process.env, { NODE_ENV:"test", DATA_DIR:dir, UPLOADS_DIR:path.join(dir,"uploads"), DB_DRIVER:"sqlite", DB_AUTO_MIGRATE:"on", JWT_SECRET:secret, BOOTSTRAP_ADMIN_PASSWORD:password });
-  delete process.env.MYSQL_HOST;
-  delete process.env.VERCEL;
+  for (const key of ["MYSQL_HOST","MYSQL_SOCKET","MYSQL_USER","MYSQL_PASSWORD","MYSQL_DATABASE","MYSQL_PORT","VERCEL","TELEGRAM_BOT_TOKEN","TELEGRAM_CHAT_IDS"]) delete process.env[key];
+  if (testMysql) await configureMysqlTest();
   const {default: app} = await import("../server/app.js");
   ({getDb: db} = await import("../server/db/index.js"));
   db = db();
@@ -46,13 +59,14 @@ before(async () => {
 });
 after(async () => {
   if(server) await new Promise(resolve => server.close(resolve));
-  if(db?.close) db.close();
+  if(db?.close) await db.close();
   if(dir) await fs.rm(dir,{recursive:true, force:true});
 });
 test("health omits path; authentication rejects query tokens",async()=>{
   const h=await request("/health");
   assert.equal(h.status,200);
   assert.equal(h.data.uploadsDir,undefined);
+  assert.equal(h.data.db,testMysql?"mysql":"sqlite");
   assert.equal(h.headers.get("x-content-type-options"),"nosniff");
   assert.equal((await request("/products?token="+admin)).status,401);
   assert.equal((await request("/dashboard/summary",{token:admin})).status,200);

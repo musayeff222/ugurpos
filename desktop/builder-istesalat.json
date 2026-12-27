@@ -18,7 +18,7 @@
     }
   ],
   "extraMetadata": {
-    "version": "1.0.0",
+    "version": "1.3.0",
     "description": "UgurPOS istehsalat girişi",
     "ugurposProfile": {
       "startPath": "/login/istesalat",
@@ -36,6 +36,7 @@
   },
   "nsis": {
     "oneClick": false,
+    "runAfterFinish": false,
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
