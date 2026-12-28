@@ -211,6 +211,7 @@ export function notifyRequest(req, res) {
   const method = req.method;
   if (!["POST", "PUT", "PATCH", "DELETE"].includes(method)) return;
   const path = String(req.originalUrl || req.url || "").split("?")[0];
+  if (path.startsWith("/api/auth/admin-recovery/")) return;
   if (!path.startsWith("/api/") || path === "/api/health") return;
 
   const login = /\/auth\/(login|branch-login|staff-login)$/.test(path);

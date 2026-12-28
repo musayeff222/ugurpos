@@ -4,6 +4,7 @@ import DesktopWindowClose from "./components/DesktopWindowClose";
 import MainLayout from "./layouts/MainLayout";
 import Login from "./pages/Login";
 import AdminLogin from "./pages/AdminLogin";
+import AdminRecovery from "./pages/AdminRecovery";
 import Dashboard from "./pages/Dashboard";
 const Sales = lazy(() => import("./pages/Sales"));
 import Products from "./pages/Products";
@@ -84,6 +85,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Navigate to="/m" replace />} />
       <Route path="/login/admin" element={<AdminLogin />} />
+      <Route path="/login/admin/recovery" element={<AdminRecovery />} />
       <Route path="/login/kasiyer" element={<Login mode="kasiyer" />} />
       <Route path="/login/sube" element={<Login mode="sube" />} />
       <Route path="/login/persenol" element={<Login mode="persenol" />} />

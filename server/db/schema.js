@@ -10,6 +10,7 @@ import { initMysqlSchema } from "./schema-mysql.js";
 import { hasColumn, addColumnIfMissing } from "./columns.js";
 
 export function initSchema(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS admin_recovery (user_id VARCHAR(64) PRIMARY KEY, request_ref VARCHAR(32) UNIQUE, expires_at BIGINT NOT NULL DEFAULT 0, session_version INT NOT NULL DEFAULT 0)`);
   if (db.dialect === "mysql") {
     initMysqlSchema(db);
     migrateBranches(db);

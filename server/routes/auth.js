@@ -1,3 +1,4 @@
+import adminRecovery from "./adminRecovery.js";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { isRetiredPassword, production } from "../utils/securityConfig.js";
@@ -11,6 +12,7 @@ import { openStaffShift } from "../utils/staffShifts.js";
 import { getFirmCurrency } from "../utils/qrMenu.js";
 
 const router = Router();
+router.use("/admin-recovery",adminRecovery);
 
 function getFirmName(db, firmId) {
   const user = db.prepare("SELECT firm_name FROM users WHERE firm_id = ? LIMIT 1").get(firmId);

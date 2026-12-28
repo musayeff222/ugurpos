@@ -40,7 +40,7 @@ export default function AdminLogin() {
       }
       navigate(location.state?.from?.pathname || "/admin", { replace: true });
     } catch (err) {
-      setError(err.message === "Invalid credentials" ? "Geçersiz e-posta veya parola." : err.message);
+      setError(err.message === "Invalid credentials" ? "E-poçt və ya şifrə yanlışdır. Köhnə standart şifrələr qəbul edilmir." : err.message);
     }
   };
 
@@ -58,7 +58,7 @@ export default function AdminLogin() {
         <h1>Yönetici oturumu</h1>
         <p className="crm-login__hint">Firma konsolu · şube POS’undan ayrıdır</p>
         <label className="erp-field">
-          <span>Kullanıcı adı</span>
+          <span>Admin e-poçtu</span>
           <input
             type="text"
             value={email}
@@ -79,6 +79,7 @@ export default function AdminLogin() {
         <button type="submit" className="btn-login admin-login-btn">
           Oturum aç
         </button>
+        <Link className="crm-login__pos" to="/login/admin/recovery">Şifrəni unutmusunuz?</Link>
         <Link className="crm-login__pos" to="/login/sube">
           POS / şube girişi
         </Link>

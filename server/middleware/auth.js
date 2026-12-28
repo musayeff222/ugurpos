@@ -11,6 +11,7 @@ export function signToken(payload) {
 export function signAdminToken(user, branchId, branchName, options = {}) {
   return signToken({
     id: user.id,
+    sessionVersion: Number(getDb().prepare("SELECT session_version FROM admin_recovery WHERE user_id=?").get(user.id)?.session_version || 0),
     email: user.email,
     firmId: user.firm_id,
     firmName: user.firm_name,
@@ -76,7 +77,7 @@ export function authMiddleware(req, res, next) {
     const user = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
     const db = getDb();
     if (user.role === "admin") {
-      if (!db.prepare("SELECT id FROM users WHERE id = ? AND firm_id = ? AND role = 'admin'").get(user.id, user.firmId)) throw new Error("Account disabled");
+      if (!db.prepare("SELECT u.id FROM users u LEFT JOIN admin_recovery r ON r.user_id=u.id WHERE u.id=? AND u.firm_id=? AND u.role='admin' AND COALESCE(r.session_version,0)=?").get(user.id, user.firmId, user.sessionVersion ?? 0)) throw new Error("Account disabled");
     } else if (user.role === "branch" || user.role === "sync" || user.role === "staff") {
       if (!db.prepare("SELECT id FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ? AND firm_id = ? AND active = 1").get(user.branchId, user.firmId)) throw new Error("Branch disabled");
       if (user.role === "staff") {

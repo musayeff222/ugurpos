@@ -358,3 +358,29 @@ test("terminal omits archived receipts but reports and old shifts retain them",a
   assert.equal(result.status,400);
   assert.equal(db.prepare("SELECT stock FROM products WHERE id=?").get(id).stock,20);
 });
+
+test("admin reset needs independent approval, correct device, account and single unexpired use",async()=>{
+  const url="/auth/admin-recovery/";
+  const headers={"X-Ugur-Recovery":"1"};
+  const start=()=>request(url+"request",{body:{},headers});
+  const a=await start(),b=await start();
+  assert.equal(a.status,200);
+  const email="admin@ugurpos.az";
+  const body={email,password:randomBytes(20).toString("hex")};
+  const finish=(session,data=body)=>request(url+"finish",{body:data,headers:{...headers,Cookie:session.headers.get("set-cookie").split(";")[0]}});
+  assert.equal((await finish(a)).status,403);
+  const id=db.prepare("SELECT id FROM users WHERE email=?").get(email).id;
+  db.prepare("INSERT INTO admin_recovery(user_id,request_ref,expires_at) VALUES(?,?,?)").run(id,a.data.reference,Date.now()-1);
+  assert.equal((await finish(a)).status,403);
+  db.prepare("UPDATE admin_recovery SET expires_at=? WHERE user_id=?").run(Date.now()+900000,id);
+  assert.equal((await finish(b)).status,403);
+  assert.equal((await finish(a,{...body,email:"other@example.com"})).status,403);
+  assert.equal((await finish(a,{email,password:"short"})).status,400);
+  assert.equal((await finish(a)).status,200);
+  assert.equal((await finish(a)).status,403);
+  assert.equal((await request("/admin/summary",{token:admin})).status,401);
+  assert.equal((await request("/auth/login",{body:{email,password}})).status,401);
+  const logged=await request("/auth/login",{body});
+  assert.equal(logged.status,200);
+  assert.equal((await request("/admin/summary",{token:logged.data.token})).status,200);
+});
