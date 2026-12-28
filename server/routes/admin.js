@@ -392,6 +392,19 @@ router.get("/branches/:id/workspace", (req, res) => {
   });
 });
 
+router.patch("/branches/:id/stock-policy", (req, res) => {
+  const db = getDb();
+  const branch = getBranchOr404(db, req.params.id, req.user.firmId);
+  if (!branch) return res.status(404).json({ error: "Filial tapılmadı" });
+  const { allowNegativeStock } = req.body || {};
+  if (typeof allowNegativeStock !== "boolean") {
+    return res.status(400).json({ error: "Stok ayarı düzgün deyil" });
+  }
+  db.prepare("UPDATE branches SET allow_negative_stock=? WHERE id=? AND firm_id=?")
+    .run(allowNegativeStock ? 1 : 0, branch.id, req.user.firmId);
+  res.json({ id: branch.id, allowNegativeStock });
+});
+
 router.patch("/branches/:id/products/:productId", (req, res) => {
   const db = getDb();
   const branch = getBranchOr404(db, req.params.id, req.user.firmId);
@@ -414,7 +427,9 @@ router.patch("/branches/:id/products/:productId", (req, res) => {
     nextStock = Number(req.body.stock);
     if (Number.isNaN(nextStock)) return res.status(400).json({ error: "Geçerli stok girin" });
   }
-  if (!Number.isFinite(nextStock) || nextStock<0 || nextStock>1e9)
+  // Allow partial replenishment and price edits on an existing deficit, even after disabling sales.
+  const reducingDeficit = Number(product.stock) < 0 && nextStock >= Number(product.stock) && req.body.stock == null;
+  if (!Number.isFinite(nextStock) || (nextStock < 0 && !reducingDeficit) || nextStock>1e9)
     return res.status(400).json({error:"Stok düzgün deyil"});
   if (!db.prepare("UPDATE products SET price1 = ?, stock = ? WHERE id = ? AND branch_id = ? AND stock = ?").run(
     nextPrice,

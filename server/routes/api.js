@@ -39,7 +39,7 @@ import {
 import { closeStaffShift, openStaffShift } from "../utils/staffShifts.js";
 import { getFirmCurrency } from "../utils/qrMenu.js";
 import {
-  adjustRecipeStock,
+  prepareStockDeduction, adjustRecipeStock,
   productUsesRecipe,
 } from "../utils/ingredientStock.js";
 import { repairBranchCatalogImages } from "../utils/catalogImage.js";
@@ -149,7 +149,9 @@ router.get("/state", (req, res) => {
   const shift=Date.parse(req.query.shift || "");
   const cutoff=Date.now()-3*86400000;
   const since=req.query.terminal==="1" ? new Date(Number.isFinite(shift)?Math.min(shift,cutoff):cutoff).toISOString() : null;
-  res.json(getAllState(getDb(),req.branchId,since));
+  const state = getAllState(getDb(), req.branchId, since);
+  state.branchSettings = { ...state.branchSettings, branchId: req.branchId, allowNegativeStock: req.allowNegativeStock };
+  res.json(state);
 });
 
 // Dashboard
@@ -555,7 +557,7 @@ router.post("/sales", (req, res) => {
     const insItem = db.prepare(`
       INSERT INTO sale_items (id, sale_id, product_id, name, qty, price, discount, note, unit_cost) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    const updStock = db.prepare("UPDATE products SET stock = stock - ? WHERE id = ? AND branch_id = ? AND stock >= ?");
+    const updStock = prepareStockDeduction(db);
 
     items.forEach((item) => {
       insItem.run(uid("line"), saleId, item.productId || null, item.name, item.qty, item.price, item.discount || 0, item.note || "", item.unitCost);
@@ -670,9 +672,7 @@ router.delete("/sales/:id", (req, res) => {
   const tx = db.transaction(() => {
     lockOriginal(db,req.branchId,sale);
     const updStock = db.prepare("UPDATE products SET stock = stock + ? WHERE id = ? AND branch_id = ?");
-    const decStock = db.prepare(
-      "UPDATE products SET stock = stock - ? WHERE id = ? AND branch_id = ? AND stock >= ?"
-    );
+    const decStock = prepareStockDeduction(db);
 
     items.forEach((item) => {
       if (!item.product_id) return;

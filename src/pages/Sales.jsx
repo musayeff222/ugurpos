@@ -395,10 +395,7 @@ export default function Sales() {
       setMessage("Qram miqdarı düzgün deyil.");
       return;
     }
-    if (Number(gramProduct.stock || 0) > 0 && qty > Number(gramProduct.stock)) {
-      setMessage(`Stokda yalnız ${formatGrams(gramProduct.stock)} var.`);
-      return;
-    }
+    // Checkout validates the whole cart against the current branch policy.
     addProductToCart(gramProduct, qty);
     setGramProduct(null);
     setGramQty("");

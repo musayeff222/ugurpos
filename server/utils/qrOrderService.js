@@ -1,5 +1,5 @@
 import { finishOrder } from "./ledger.js";
-import { productUsesRecipe, adjustRecipeStock } from "./ingredientStock.js";
+import { prepareStockDeduction, productUsesRecipe, adjustRecipeStock } from "./ingredientStock.js";
 import { rowToQrOrder } from "./qrMenu.js";
 import { sql as SQL } from "../db/dialect.js";
 
@@ -113,9 +113,7 @@ export function updateQrOrderStatus(db, orderId, status, branchId = null, paymen
     const items = db.prepare("SELECT * FROM qr_order_items WHERE order_id = ?").all(orderId);
     if (status === "completed") finishOrder(db,existing,items,paymentType);
     if (status === "accepted") {
-      const updStock = db.prepare(
-        "UPDATE products SET stock = stock - ? WHERE id = ? AND branch_id = ? AND stock >= ?"
-      );
+      const updStock = prepareStockDeduction(db);
       for (const item of items) {
         if (!item.product_id) continue;
         if (!productUsesRecipe(db, existing.branch_id, item.product_id) && !updStock.run(item.qty, item.product_id, existing.branch_id, item.qty).changes) {

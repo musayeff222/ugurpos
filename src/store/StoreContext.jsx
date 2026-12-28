@@ -126,7 +126,9 @@ export function StoreProvider({ children }) {
         const createdAt = payload.createdAt || new Date().toISOString();
         const body = { ...payload, clientSaleId, createdAt, staffId: activeStaffId };
         const keepLocal = () => {
-          stockRequirements(state.products || [], body.items);
+          const settings = state.branchSettings;
+          const allowNegative = settings?.branchId === activeBranchId && settings?.allowNegativeStock === true;
+          stockRequirements(state.products || [], body.items, true, allowNegative);
           const local = buildLocalSale(body, clientSaleId);
           if (local.paymentType==="open") {
             const customer=state.customers.find(c=>c.id===local.customerId);

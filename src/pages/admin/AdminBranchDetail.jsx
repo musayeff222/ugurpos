@@ -68,6 +68,7 @@ export default function AdminBranchDetail() {
   const [error, setError] = useState("");
   const [entering, setEntering] = useState(false);
   const [enteringStaffId, setEnteringStaffId] = useState("");
+  const [savingPolicy, setSavingPolicy] = useState(false);
   const [savingId, setSavingId] = useState("");
   const [passwordEdits, setPasswordEdits] = useState({});
   const [copiedLogin, setCopiedLogin] = useState("");
@@ -250,6 +251,21 @@ export default function AdminBranchDetail() {
       setError(err.message);
     } finally {
       setSavingId("");
+    }
+  };
+
+  const toggleStockPolicy = async () => {
+    if (savingPolicy || branch?.id !== id) return;
+    setSavingPolicy(true);
+    setError("");
+    setMessage("");
+    try {
+      const saved = await api.setStockPolicy(id, !branch.allowNegativeStock);
+      setBranch(current => current?.id === saved.id ? { ...current, allowNegativeStock: saved.allowNegativeStock } : current);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingPolicy(false);
     }
   };
 
@@ -444,6 +460,18 @@ export default function AdminBranchDetail() {
 
           {currentTab === "stock" && (
             <section className="erp-panel erp-panel--flush">
+              <button type="button" className="branch-stock-policy" role="switch"
+                aria-checked={!!branch.allowNegativeStock} aria-labelledby="stock-policy-title"
+                aria-describedby="stock-policy-note" disabled={savingPolicy || branch.id !== id}
+                onClick={toggleStockPolicy}>
+                <span>
+                  <strong id="stock-policy-title">Stok olmadan satışa icazə ver</strong>
+                  <small id="stock-policy-note">{savingPolicy ? "Yadda saxlanılır…" : branch.allowNegativeStock
+                    ? "Aktivdir. Stok çatmadıqda qalıq mənfiyə düşür."
+                    : "Bağlıdır. Stok çatmadıqda satış dayandırılır."}</small>
+                </span>
+                <span className="branch-stock-track" aria-hidden="true" />
+              </button>
               <div className="admin-table-wrap">
                 <table className="erp-table">
                   <thead>

@@ -3,7 +3,7 @@ import { isGramUnit } from "../utils/grams.js";
 const normalize = name => String(name || "").trim().toLocaleLowerCase("tr-TR").replace(/ı/g, "i").replace(/\s+/g, " ");
 
 // Aggregate overlapping lines and ingredients before committing an offline sale.
-export function stockRequirements(products, items, strict = true) {
+export function stockRequirements(products, items, strict = true, allowNegativeStock = false) {
   const required = new Map();
   const add = (product, qty) => {
     if (!product || !Number.isFinite(qty) || qty <= 0) {
@@ -27,7 +27,7 @@ export function stockRequirements(products, items, strict = true) {
     }
   }
   if (strict) for (const [product, qty] of required) {
-    if (!Number.isFinite(Number(product.stock)) || Number(product.stock) < qty) {
+    if (!Number.isFinite(Number(product.stock)) || (allowNegativeStock !== true && Number(product.stock) < qty)) {
       throw new Error("Stok kifayət deyil: " + product.name);
     }
   }

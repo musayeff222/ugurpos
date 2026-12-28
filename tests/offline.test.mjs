@@ -78,3 +78,19 @@ test("discount cents are shared across products without rounding loss",async()=>
   const lines=allocatedLines({total:7.01,items:[{id:"a",price:5,qty:1},{id:"b",price:5,qty:1}]});
   assert.equal(lines.reduce((sum,line)=>sum+refundCents(line,0,0.5)+refundCents(line,0.5,0.5),0),701);
 });
+
+test("offline permission keeps negative balances without skipping product checks",async()=>{
+  const {stockRequirements}=await import("../src/offline/stock.js");
+  const {formatStockLabel}=await import("../src/utils/grams.js");
+  const products=[{id:"g",name:"Flour",unit:"qram",stock:0},{id:"r",name:"Meal",ingredients:[{name:"Flour",grams:50}]}];
+  const items=[{productId:"r",qty:3}];
+  assert.throws(()=>stockRequirements(products,items));
+  assert.equal(stockRequirements(products,items,true,true).get(products[0]),150);
+  assert.throws(()=>stockRequirements(products,[{productId:"bad",qty:1}],true,true));
+  assert.throws(()=>stockRequirements(products,[{productId:"g",qty:-1}],true,true));
+  const local={id:"recipe",clientSaleId:"recipe",items};
+  enqueueItem({id:local.id,branchId:"recipe-only",type:"sale",local});
+  const state=mergeQueueIntoState({products},"recipe-only");
+  assert.equal(formatStockLabel(state.products[0].stock,"qram"),"-150 qram");
+  assert.equal(mergeQueueIntoState(state,"recipe-only").products[0].stock,-150);
+});

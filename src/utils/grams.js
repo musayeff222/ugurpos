@@ -5,7 +5,7 @@ export function isGramUnit(unit) {
 
 export function formatGrams(qty) {
   const n = Number(qty) || 0;
-  if (n <= 0) return "0 qram";
+  if (n === 0) return "0 qram";
   return `${Number.isInteger(n) ? n : Math.round(n * 100) / 100} qram`;
 }
 
@@ -131,7 +131,7 @@ export function shiftGramBalances(products, sales) {
         remainingGrams: Number(left?.stock) || 0,
       };
     })
-    .filter((line) => line.soldGrams > 0 || line.remainingGrams > 0)
+    .filter((line) => line.soldGrams > 0 || line.remainingGrams !== 0)
     .sort((a, b) => {
       if (b.soldGrams !== a.soldGrams) return b.soldGrams - a.soldGrams;
       return a.name.localeCompare(b.name, "tr");

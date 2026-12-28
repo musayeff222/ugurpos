@@ -62,9 +62,11 @@ async function toggle(page, name) {
 try {
   const admin = await api("/auth/login",{email:"admin@ugurpos.az",password});
   const accounts = {};
-  for(const kind of ["sales"]){
+  const policyBranches=[];
+  for(const kind of ["sales","franchise"]){
     const email = kind+"@example.com";
-    await api("/admin/branches",{name:"Test "+kind,email,password,kind},admin.token);
+    const record = await api("/admin/branches",{name:"Test "+kind,email,password,kind},admin.token);
+    policyBranches.push([kind,record.id]);
     accounts[kind] = await api("/auth/branch-login",{email,password});
   }
   browser = await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH || undefined});
@@ -81,6 +83,19 @@ try {
     for(const [route,name] of [["/admin/branches","branches"],["/admin/products","catalog"],["/admin/staff","staff"],["/admin/qr-menu","qr"]]){
       await (await visit(context,route,".admin-shell",name+"-"+width)).close();
     }
+    for (const [kind,id] of policyBranches) {
+      const path = kind === "franchise" ? "franchise" : "branches";
+      const detail = await visit(context,`/admin/${path}/${id}`, ".branch-stock-policy", kind+"-stock-"+width);
+      const policy = detail.getByRole("switch",{name:"Stok olmadan satışa icazə ver"});
+      assert.equal(await policy.getAttribute("aria-checked"),"false");
+      await policy.click();
+      await detail.waitForSelector('.branch-stock-policy[aria-checked="true"]',{timeout:5000});
+      await detail.reload();
+      await detail.waitForSelector('.branch-stock-policy[aria-checked="true"]',{timeout:5000});
+      await policy.click();
+      await detail.waitForSelector('.branch-stock-policy[aria-checked="false"]',{timeout:5000});
+      await detail.close();
+    }
     await context.close();
     const login = await contextFor(null,width);
     const loginPage = await visit(login,"/login/admin",".crm-login","login-"+width);
@@ -94,7 +109,7 @@ try {
       await ctx.close();
     }
   }
-  console.log("Design smoke passed: 21 responsive route checks and classic/modern persistence.");
+  console.log("Design smoke passed: 27 responsive route checks and classic/modern persistence.");
 } finally {
   await browser?.close();
   await new Promise(resolve=>server.close(resolve));

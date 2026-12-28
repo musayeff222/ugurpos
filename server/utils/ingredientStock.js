@@ -56,6 +56,15 @@ export function productUsesRecipe(db, branchId, productId) {
   return !!id && listFirmProductIngredients(db, id).length > 0;
 }
 
+// Check the branch policy inside the stock update, including offline replays.
+// Product and branch identity remain mandatory even when overselling is enabled.
+export function prepareStockDeduction(db) {
+  return db.prepare(`UPDATE products SET stock = stock - ?
+    WHERE id = ? AND branch_id = ? AND (stock >= ? OR EXISTS (
+      SELECT 1 FROM branches b WHERE b.id = products.branch_id AND b.allow_negative_stock = 1
+    ))`);
+}
+
 export function adjustRecipeStock(db, branchId, soldProductId, saleQty, direction) {
   const qty = Number(saleQty) || 0;
   if (!soldProductId || qty <= 0) return;
@@ -69,9 +78,7 @@ export function adjustRecipeStock(db, branchId, soldProductId, saleQty, directio
   if (!firmProductId) return;
 
   const recipes = listFirmProductIngredients(db, firmProductId);
-  const deduct = db.prepare(
-    "UPDATE products SET stock = stock - ? WHERE id = ? AND branch_id = ? AND stock >= ?"
-  );
+  const deduct = prepareStockDeduction(db);
   const restore = db.prepare("UPDATE products SET stock = stock + ? WHERE id = ? AND branch_id = ?");
 
   for (const recipe of recipes) {

@@ -90,6 +90,9 @@ export const api = {
     const qs = q.toString();
     return request(`/admin/branches/${id}/workspace${qs ? `?${qs}` : ""}`);
   },
+  setStockPolicy: (id, allowNegativeStock) => request(`/admin/branches/${id}/stock-policy`, {
+    method: "PATCH", body: JSON.stringify({ allowNegativeStock }),
+  }),
   updateAdminBranchProduct: (branchId, productId, patch) =>
     request(`/admin/branches/${branchId}/products/${productId}`, {
       method: "PATCH",

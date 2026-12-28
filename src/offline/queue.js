@@ -77,7 +77,7 @@ export function mergeQueueIntoState(state, branchId) {
       if (customer && sale.paymentType==="open") customer.debt=Math.round((Number(customer.debt||0)+sale.total)*100)/100;
       if (sale.paymentType !== "refund") {
         for (const [product, qty] of stockRequirements(products, sale.items || [], false)) {
-          product.stock = Math.max(0, Number(product.stock || 0) - qty);
+          product.stock = Number(product.stock || 0) - qty;
         }
       }
     } else if (item.type === "cash-withdrawal") {

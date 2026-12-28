@@ -18,6 +18,7 @@ export function branchMiddleware(req, res, next) {
 
   req.branchId = branchId;
   req.branchName = branch.name;
+  req.allowNegativeStock = Number(branch.allow_negative_stock) === 1;
   next();
 }
 

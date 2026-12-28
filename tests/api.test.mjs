@@ -169,6 +169,15 @@ test("QR menu preserves branch settings and uses server catalog prices",async()=
   assert.equal((await setStatus("accepted")).status,400);
   assert.equal((await request("/public/orders/"+order.data.id,{headers:{"X-Ugurpos-Device":body.deviceId}})).status,200);
   assert.equal((await request("/public/orders/"+order.data.id,{headers:{"X-Ugurpos-Device":"dev_test_other"}})).status,404);
+  const second=await request("/public/menu/branches/"+salesBranch+"/orders",{body});
+  const transition=status=>request("/admin/qr-orders/"+second.data.id,{token:admin,method:"PATCH",body:{status}});
+  db.prepare("UPDATE products SET stock=0 WHERE id=?").run(item.id);
+  await policy(salesBranch,true);
+  assert.equal((await transition("accepted")).status,200);
+  assert.equal(stock(),-2);
+  await policy(salesBranch,false);
+  assert.equal((await transition("rejected")).status,200);
+  assert.equal(stock(),0);
   db.prepare("UPDATE products SET stock=500,unit='qram',price1=12 WHERE id=?").run(item.id);
   const gram=await request("/public/menu/branches/"+salesBranch+"/orders",{body:{...body,items:[{productId:item.id,qty:250}]}});
   assert.equal(gram.data.total,3);
@@ -357,6 +366,69 @@ test("terminal omits archived receipts but reports and old shifts retain them",a
   const result=await request(path,{token:admin,method:"PATCH",body:{addStock:-21}});
   assert.equal(result.status,400);
   assert.equal(db.prepare("SELECT stock FROM products WHERE id=?").get(id).stock,20);
+});
+
+const policy=(id,allowNegativeStock,token=admin)=>request("/admin/branches/"+id+"/stock-policy",{
+  method:"PATCH",token,body:{allowNegativeStock}
+});
+
+for(const kind of ["sales","franchise"]) test(kind+" can independently enable negative stock, resupply and switch back",async()=>{
+  const email=kind+"-policy@example.com";
+  const added=await post("/admin/branches",{kind,email,password,name:kind+" policy"});
+  const id=added.data.id;
+  assert.equal(added.data.allowNegativeStock,false);
+  const token=(await request("/auth/branch-login",{body:{email,password}})).data.token;
+  const state=async()=> (await request("/state?terminal=1",{token})).data.branchSettings;
+  assert.equal((await state()).allowNegativeStock,false);
+  assert.equal((await policy(id,true,token)).status,403);
+  assert.equal((await policy(id,"false")).status,400);
+  assert.equal((await policy("missing",true)).status,404);
+  const group=await post("/admin/catalog/groups",{name:"Stock control "+kind});
+  const catalog=await post("/admin/catalog/products",{name:"Test stock "+kind,groupId:group.data.id,price1:2,price2:2,unit:"Adet",onSalePage:true});
+  const p=db.prepare("SELECT id FROM products WHERE branch_id=? AND firm_product_id=?").get(id,catalog.data.id);
+  db.prepare("UPDATE products SET stock=0 WHERE id=?").run(p.id);
+  const body={items:[{productId:p.id,qty:5,price:2}],paymentType:"cash",paidAmount:10,allowNegativeStock:true};
+  const sell=()=>request("/sales",{token,body});
+  assert.equal((await sell()).status,409);
+  assert.equal((await policy(id,true)).status,200);
+  assert.equal((await state()).allowNegativeStock,true);
+  assert.equal((await state()).branchId,id);
+  assert.equal((await request("/admin/branches/"+id,{token:admin})).data.allowNegativeStock,true);
+  assert.equal((await request("/state",{token:admin})).data.branchSettings.allowNegativeStock,false);
+  const sale=await sell();
+  assert.equal(sale.status,201,JSON.stringify(sale.data));
+  const stock=()=>Number(db.prepare("SELECT stock FROM products WHERE id=?").get(p.id).stock);
+  assert.equal(stock(),-5);
+  await policy(id,false);
+  assert.equal((await sell()).status,409);
+  const add=addStock=>request("/admin/branches/"+id+"/products/"+p.id,{token:admin,method:"PATCH",body:{addStock}});
+  assert.equal((await add(-1)).status,400);
+  assert.equal((await add(2)).status,200);
+  assert.equal(stock(),-3);
+  assert.equal((await add(8)).status,200);
+  assert.equal(stock(),5);
+  assert.equal((await sell()).status,201);
+  assert.equal(stock(),0);
+});
+
+test("recipe ingredients may run negative only on opt-in and refunds restore grams", async()=>{
+  const group=await post("/admin/catalog/groups",{name:"Ingredient policy"});
+  const product=async(name,unit,ingredients=[])=>{
+    const r=await post("/admin/catalog/products",{groupId:group.data.id,name,unit,price1:10,ingredients});
+    return db.prepare("SELECT id FROM products WHERE firm_product_id=? AND branch_id=?").get(r.data.id,branch).id;
+  };
+  const ingredient=await product("Stock flour","qram");
+  const meal=await product("Stock bread","Adet",[{name:"Stock flour",grams:100}]);
+  const stock=()=>Number(db.prepare("SELECT stock FROM products WHERE id=?").get(ingredient).stock);
+  assert.equal(stock(),0);
+  assert.equal((await post("/sales",saleBody(meal))).status,409);
+  await policy(branch,true);
+  const sale=await post("/sales",saleBody(meal));
+  assert.equal(sale.status,201,JSON.stringify(sale.data));
+  assert.equal(stock(),-100);
+  await policy(branch,false);
+  assert.equal((await returnLine(sale.data,1)).status,201);
+  assert.equal(stock(),0);
 });
 
 test("admin reset needs independent approval, correct device, account and single unexpired use",async()=>{

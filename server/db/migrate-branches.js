@@ -116,6 +116,7 @@ export function migrateBranches(db) {
     addColumnIfMissing(db, "staff", "password_hash", "VARCHAR(255)");
   }
 
+  addColumnIfMissing(db, "branches", "allow_negative_stock", "INTEGER NOT NULL DEFAULT 0");
   const users = db.prepare("SELECT id, firm_id, firm_name, branch, branch_id FROM users").all();
   users.forEach((user) => {
     let branch = user.branch_id
@@ -182,6 +183,7 @@ export function rowToBranch(row) {
     lng: row.menu_lng != null && row.menu_lng !== "" ? Number(row.menu_lng) : null,
     businessOpenTime: row.business_open_time || row.menu_open_time || "08:00",
     businessCloseTime: row.business_close_time || row.menu_close_time || "17:00",
+    allowNegativeStock: Number(row.allow_negative_stock) === 1,
     active: !!row.active,
     kind: normalizeBranchKind(row.kind),
     createdAt: row.created_at,
