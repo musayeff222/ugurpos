@@ -1,5 +1,6 @@
+import { useLocation } from "react-router-dom";
 import { stockRequirements } from "../offline/stock.js";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useOffline } from "../offline/OfflineContext";
 import { api, getToken, OFFLINE_SESSION_TOKEN } from "../api/client";
@@ -19,20 +20,27 @@ function applyState(branchId, data) {
 }
 
 export function StoreProvider({ children }) {
-  const { isAuthenticated, activeBranchId, activeStaffName, activeStaffId, canCashExpense } = useAuth();
+  const {pathname}=useLocation();
+  const terminal=["/sales","/kasiyer","/cash-expense","/expense","/menu"].includes(pathname);
+  const { user, isAuthenticated, activeBranchId, activeStaffName, activeStaffId, canCashExpense } = useAuth();
   const { lastSyncAt } = useOffline();
   const [state, setState] = useState(createDefaultState);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
+  const currentScope=useRef(null);
+  const scope=String(activeBranchId)+":"+terminal;
+  currentScope.current=scope;
   const refresh = async () => {
     try {
-      const data = await api.getState();
+      const data = await api.getState(terminal,user?.shiftStartedAt);
+      if (currentScope.current!==scope) return;
       const merged = applyState(activeBranchId, data);
       setState(merged);
       setError(null);
       return merged;
     } catch (err) {
+      if (currentScope.current!==scope) return;
       const cached = loadStateCache(activeBranchId);
       if (cached) {
         const merged = mergeQueueIntoState(cached, activeBranchId);
@@ -54,7 +62,7 @@ export function StoreProvider({ children }) {
     refresh()
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
-  }, [isAuthenticated, activeBranchId]);
+  }, [isAuthenticated, activeBranchId, terminal]);
 
   useEffect(() => {
     if (!isAuthenticated || !lastSyncAt) return;
@@ -344,7 +352,7 @@ export function StoreProvider({ children }) {
         return refresh();
       },
     }),
-    [state, loading, error, activeBranchId, activeStaffId, activeStaffName, canCashExpense]
+    [state, loading, error, terminal, activeBranchId, activeStaffId, activeStaffName, canCashExpense]
   );
 
   return <StoreContext.Provider value={apiActions}>{children}</StoreContext.Provider>;

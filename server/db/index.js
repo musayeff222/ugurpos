@@ -384,7 +384,7 @@ function attachProductIngredients(database, products) {
   }
 }
 
-export function getAllState(database, branchId) {
+export function getAllState(database, branchId, since=null) {
   if (!branchId) {
     return {
       products: [],
@@ -427,8 +427,10 @@ export function getAllState(database, branchId) {
     .prepare("SELECT * FROM customers WHERE branch_id = ? ORDER BY name")
     .all(branchId)
     .map(rowToCustomer);
-  const sales=loadSales(database,"SELECT * FROM sales WHERE branch_id = ? ORDER BY created_at DESC",branchId);
-  const customerPayments=database.prepare("SELECT * FROM customer_payments WHERE branch_id=?").all(branchId)
+  const timeFilter=since?" AND created_at>=?":"";
+  const params=since?[branchId,since]:[branchId];
+  const sales=loadSales(database,"SELECT * FROM sales WHERE branch_id=?"+timeFilter+" ORDER BY created_at DESC",...params);
+  const customerPayments=database.prepare("SELECT * FROM customer_payments WHERE branch_id=?"+timeFilter).all(...params)
     .map(r=>({id:r.id,customerId:r.customer_id,amount:Number(r.amount),createdAt:r.created_at}));
   const groups = database
     .prepare("SELECT * FROM `groups` WHERE branch_id = ? ORDER BY name")
@@ -631,6 +633,7 @@ export function getAllState(database, branchId) {
   }
 
   return {
+    salesSince:since,
     products,
     customers,
     customerPayments,

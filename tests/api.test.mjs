@@ -346,3 +346,15 @@ test("Baku calendar and late offline sale update original closing report once",a
   assert.equal((await post("/sales",late)).status,200);
   assert.equal(Number(db.prepare("SELECT closing_cash FROM business_day_reports WHERE id=?").get(close.id).closing_cash),10);
 });
+
+test("terminal omits archived receipts but reports and old shifts retain them",async()=>{
+  const read=async path=>(await request(path,{token:admin})).data.sales.some(s=>s.clientSaleId==="test-late-12345");
+  assert.equal(await read("/state?terminal=1"),false);
+  assert.equal(await read("/state"),true);
+  assert.equal(await read("/state?terminal=1&shift=2022-04-18"),true);
+  const id=await createItem();
+  const path="/admin/branches/"+branch+"/products/"+id;
+  const result=await request(path,{token:admin,method:"PATCH",body:{addStock:-21}});
+  assert.equal(result.status,400);
+  assert.equal(db.prepare("SELECT stock FROM products WHERE id=?").get(id).stock,20);
+});

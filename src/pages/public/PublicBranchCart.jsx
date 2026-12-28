@@ -1,3 +1,4 @@
+import { refreshCartPrices } from "../../utils/qrMenuStorage";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import PublicQrShell from "../../components/public/PublicQrShell";
@@ -20,7 +21,10 @@ export default function PublicBranchCart() {
 
   useEffect(() => {
     saveLastBranchId(branchId);
-    fetchPublicBranchMenu(branchId).then(setMenu).catch((e) => setError(e.message));
+    fetchPublicBranchMenu(branchId).then(data=>{
+        setMenu(data);
+        setCart(previous=>refreshCartPrices(previous,data.products||[]));
+      }).catch((e) => setError(e.message));
   }, [branchId]);
 
   useEffect(() => {

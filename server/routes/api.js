@@ -145,7 +145,11 @@ function generateSaleCode() {
 
 // Full state sync (for frontend bootstrap)
 router.get("/state", (req, res) => {
-  res.json(getAllState(getDb(), req.branchId));
+  // Terminals need only the current shift and business day. Reports request full history.
+  const shift=Date.parse(req.query.shift || "");
+  const cutoff=Date.now()-3*86400000;
+  const since=req.query.terminal==="1" ? new Date(Number.isFinite(shift)?Math.min(shift,cutoff):cutoff).toISOString() : null;
+  res.json(getAllState(getDb(),req.branchId,since));
 });
 
 // Dashboard
@@ -407,6 +411,8 @@ router.get("/customers/:id", (req, res) => {
 router.post("/customers", (req, res) => {
   const db = getDb();
   const c = req.body;
+  if (!validStock(c.creditLimit ?? 0) || !validStock(c.debt ?? 0) || (Number(c.creditLimit)>0 && Number(c.debt)>Number(c.creditLimit)))
+    return res.status(400).json({error:"Borc və kredit limitini yoxlayın"});
   const id = uid("c");
   db.prepare(`
     INSERT INTO customers (id, name, phone, address, note, credit_limit, debt, purchase_count, branch_id)
@@ -420,9 +426,11 @@ router.patch("/customers/:id", (req, res) => {
   const existing = rowToCustomer(db.prepare("SELECT * FROM customers WHERE id = ? AND branch_id = ?").get(req.params.id, req.branchId));
   if (!existing) return res.status(404).json({ error: "Not found" });
   const c = { ...existing, ...req.body };
+  if (!validStock(c.creditLimit ?? 0) || Number(c.debt)!==Number(existing.debt) || (Number(c.creditLimit)>0 && Number(c.debt)>Number(c.creditLimit)))
+    return res.status(400).json({error:"Borc və kredit limitini yoxlayın"});
   db.prepare(`
-    UPDATE customers SET name=?, phone=?, address=?, note=?, credit_limit=?, debt=?, purchase_count=?, last_payment_date=? WHERE id=?
-  `).run(c.name, c.phone, c.address, c.note, c.creditLimit, c.debt, c.purchaseCount, c.lastPaymentDate, req.params.id);
+    UPDATE customers SET name=?, phone=?, address=?, note=?, credit_limit=? WHERE id=? AND branch_id=?
+  `).run(c.name, c.phone, c.address, c.note, c.creditLimit, req.params.id, req.branchId);
   res.json(rowToCustomer(db.prepare("SELECT * FROM customers WHERE id = ?").get(req.params.id)));
 });
 

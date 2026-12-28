@@ -1,3 +1,4 @@
+import { estimateLocalBalance } from "../offline/balance";
 import { cashTendered, resolvePaymentAmounts } from "../../shared/payments.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -197,9 +198,9 @@ export default function Sales() {
       const data = await api.getCashRegisterBalance();
       setCashRegisterBalance(data);
     } catch {
-      setCashRegisterBalance(null);
+      setCashRegisterBalance(estimateLocalBalance(state));
     }
-  }, [showCashExpense]);
+  }, [showCashExpense,state]);
 
   useEffect(() => {
     loadCashRegisterBalance();

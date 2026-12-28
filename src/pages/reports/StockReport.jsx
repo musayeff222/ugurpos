@@ -10,7 +10,7 @@ export default function StockReport() {
     const sold = {};
     state.sales.forEach((s) => {
       (s.items || []).forEach((item) => {
-        sold[item.productId] = (sold[item.productId] || 0) + item.qty;
+        sold[item.productId] = (sold[item.productId] || 0) + (s.paymentType==="refund" ? -item.qty : item.qty);
       });
     });
     return state.products.map((p) => ({

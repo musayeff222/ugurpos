@@ -1,13 +1,13 @@
 import { localDateISO, getBranchBusinessHours, getBusinessWindowForDate, isTimestampInWindow } from "./businessHours.js";
-import { computeCashRegisterBalance } from "./cashRegister.js";
+import { computeCashRegisterBalance,windowBounds } from "./cashRegister.js";
 import { getSalePaymentParts, groupOtherPaymentTotals } from "./salePayments.js";
 import { uid } from "../db/index.js";
 import { logActivity } from "./activityLog.js";
 
 function sumSalesInWindow(db, branchId, window) {
   const sales = db
-    .prepare("SELECT * FROM sales WHERE branch_id = ?")
-    .all(branchId);
+    .prepare("SELECT * FROM sales WHERE branch_id = ? AND created_at>=? AND created_at<?")
+    .all(branchId,...windowBounds(window));
   const inWindow = sales.filter((s) => isTimestampInWindow(s.created_at, window));
   const nonRefund = inWindow.filter((s) => s.payment_type !== "refund");
   const refunds = inWindow.filter((s) => s.payment_type === "refund");

@@ -414,12 +414,15 @@ router.patch("/branches/:id/products/:productId", (req, res) => {
     nextStock = Number(req.body.stock);
     if (Number.isNaN(nextStock)) return res.status(400).json({ error: "Geçerli stok girin" });
   }
-  db.prepare("UPDATE products SET price1 = ?, stock = ? WHERE id = ? AND branch_id = ?").run(
+  if (!Number.isFinite(nextStock) || nextStock<0 || nextStock>1e9)
+    return res.status(400).json({error:"Stok düzgün deyil"});
+  if (!db.prepare("UPDATE products SET price1 = ?, stock = ? WHERE id = ? AND branch_id = ? AND stock = ?").run(
     nextPrice,
     nextStock,
     product.id,
-    branch.id
-  );
+    branch.id,
+    product.stock
+  ).changes) return res.status(409).json({error:"Stok dəyişib. Yeniləyin."});
   const updated = db.prepare("SELECT * FROM products WHERE id = ?").get(product.id);
   res.json({
     id: updated.id,
@@ -1026,6 +1029,7 @@ router.delete("/branches/:id", (req, res) => {
   const branchId = req.params.id;
   const branchTables = [
     "products",
+    "customer_payments",
     "customers",
     "staff",
     "firms",

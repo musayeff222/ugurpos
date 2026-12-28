@@ -1,3 +1,4 @@
+import { refreshCartPrices } from "../../utils/qrMenuStorage";
 import { isGram,pricePerUnit } from "../../../shared/ledger.js";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -25,7 +26,10 @@ export default function PublicBranchMenu() {
     setCart(loadBranchCart(branchId));
     saveLastBranchId(branchId);
     fetchPublicBranchMenu(branchId)
-      .then(setMenu)
+      .then(data=>{
+        setMenu(data);
+        setCart(previous=>refreshCartPrices(previous,data.products||[]));
+      })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
   }, [branchId]);

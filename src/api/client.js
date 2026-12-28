@@ -199,7 +199,7 @@ export const api = {
   updateQrOrder: (id, status, paymentType) =>
     request(`/qr-orders/${id}`, { method: "PATCH", body: JSON.stringify({ status, paymentType }) }),
 
-  getState: () => request("/state"),
+  getState: (terminal,shift) => request(terminal ? "/state?terminal=1&shift="+encodeURIComponent(shift||"") : "/state"),
 
   getDashboard: () => request("/dashboard/summary"),
 

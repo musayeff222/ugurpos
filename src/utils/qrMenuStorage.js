@@ -1,3 +1,14 @@
+import { isGram, pricePerUnit } from "../../shared/ledger.js";
+
+export function refreshCartPrices(cart, products) {
+  const byId=new Map(products.map(p=>[p.id,p]));
+  return cart.map(line=>{
+    const p=byId.get(line.productId);
+    if (!p) return line;
+    return {...line,gram:isGram(p.unit),price:pricePerUnit(p.price1,p.unit)};
+  });
+}
+
 const CART_PREFIX = "qr_cart_";
 const ORDERS_KEY = "qr_my_orders";
 const DEVICE_KEY = "ugurpos_device_id";
