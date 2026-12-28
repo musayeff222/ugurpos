@@ -1,3 +1,4 @@
+import { allocatedLines, pricePerUnit } from "../../../shared/ledger.js";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useStore } from "../../store/StoreContext";
@@ -34,7 +35,7 @@ export default function ProductReport() {
     const map = {};
     state.products.forEach((product) => {
       map[product.id] = {
-        buyPrice: Number(product.buyPrice) || 0,
+        buyPrice: pricePerUnit(product.buyPrice,product.unit),
         code: product.stockCode || product.barcode || product.id,
       };
     });
@@ -46,7 +47,6 @@ export default function ProductReport() {
     state.sales
       .filter(
         (sale) =>
-          sale.paymentType !== "refund" &&
           isSaleInRange(
             sale.createdAt,
             applied.startDate,
@@ -56,12 +56,12 @@ export default function ProductReport() {
           )
       )
       .forEach((sale) => {
-        (sale.items || []).forEach((item) => {
+        allocatedLines(sale).forEach((item) => {
           const key = item.productId || item.name;
           const meta = productMetaMap[item.productId];
-          const buyPrice = meta?.buyPrice || 0;
-          const lineTotal = item.qty * item.price;
-          const lineProfit = item.qty * (item.price - buyPrice);
+          const buyPrice = item.unitCost ?? meta?.buyPrice ?? 0;
+          const lineTotal = item.amount;
+          const lineProfit = lineTotal - item.signedQty * buyPrice;
 
           if (!map[key]) {
             map[key] = {
@@ -73,7 +73,7 @@ export default function ProductReport() {
               profit: 0,
             };
           }
-          map[key].qty += item.qty;
+          map[key].qty += item.signedQty;
           map[key].total += lineTotal;
           map[key].profit += lineProfit;
         });

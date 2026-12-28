@@ -57,11 +57,11 @@ export default function WebOrders() {
     return () => clearInterval(timer);
   }, [loadOrders]);
 
-  const updateOrderStatus = async (id, nextStatus) => {
+  const updateOrderStatus = async (id, nextStatus, paymentType) => {
     setMessage("");
     setError("");
     try {
-      await api.updateQrOrder(id, nextStatus);
+      await api.updateQrOrder(id, nextStatus, paymentType);
       setMessage("Sipariş güncellendi.");
       await loadOrders();
     } catch (e) {
@@ -162,13 +162,8 @@ export default function WebOrders() {
                   </>
                 )}
                 {order.status === "accepted" && (
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => updateOrderStatus(order.id, "completed")}
-                  >
-                    {t("webOrders.complete")}
-                  </button>
+                    <><button type="button" className="btn btn-primary btn-sm" onClick={()=>updateOrderStatus(order.id,"completed","cash")}>Nağd ödənildi</button>
+                    <button type="button" className="btn btn-success btn-sm" onClick={()=>updateOrderStatus(order.id,"completed","pos")}>Kartla ödənildi</button></>
                 )}
               </div>
               <small className="qr-order-time">{new Date(order.createdAt).toLocaleString("tr-TR")}</small>

@@ -1,85 +1,73 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useStore } from "../store/StoreContext";
 import PageHeader from "../components/ui/PageHeader";
-import { formatMoney } from "../utils/format";
-import { isGramUnit, unitPriceForCart } from "../utils/grams";
-import { runAsync } from "../utils/runAsync";
+import { formatMoney, formatDateTime } from "../utils/format";
+import { allocatedLines, refundCents } from "../../shared/ledger.js";
 
 export default function Refund() {
   const { state, processRefund } = useStore();
-  const [barcode, setBarcode] = useState("");
-  const [qty, setQty] = useState(1);
-  const [items, setItems] = useState([]);
-  const [note, setNote] = useState("");
-  const [message, setMessage] = useState("");
-
-  const addItem = () => {
-    const product = state.products.find((p) => p.barcode === barcode.trim() || p.stockCode === barcode.trim());
-    if (!product) {
-      setMessage("Ürün bulunamadı.");
-      return;
+  const [search,setSearch]=useState("");
+  const [saleId,setSaleId]=useState("");
+  const [qty,setQty]=useState({});
+  const [note,setNote]=useState("");
+  const [message,setMessage]=useState("");
+  const [busy,setBusy]=useState(false);
+  const returned=useMemo(()=>{
+    const map=new Map();
+    for (const s of state.sales) if (s.paymentType==="refund") {
+      for(const line of s.items) if(line.originalLineId)
+        map.set(line.originalLineId,(map.get(line.originalLineId)||0)+line.qty);
     }
-    if (!Number.isFinite(Number(qty)) || Number(qty) <= 0) {
-      setMessage("Qaytarılan miqdar müsbət olmalıdır.");
-      return;
-    }
-    setItems((prev) => [...prev, { productId: product.id, name: product.name, qty: Number(qty), unit: product.unit, price: unitPriceForCart(product) }]);
-    setBarcode("");
-    setQty(1);
-    setMessage("");
+    return map;
+  },[state.sales]);
+  const matches=useMemo(()=>{
+    const q=search.trim().toLowerCase();
+    const products=new Set(state.products.filter(p=>[p.barcode,p.stockCode,p.name].some(v=>v?.toLowerCase().includes(q))).map(p=>p.id));
+    return state.sales.filter(s=>s.paymentType!=="refund" && s.items.some(i=>i.productId &&
+      (returned.get(i.id)||0)<i.qty && (!q || s.code?.toLowerCase().includes(q) || products.has(i.productId))));
+  },[search,state.sales,state.products,returned]);
+  const sale=matches.find(s=>s.id===saleId);
+  const lines=sale ? allocatedLines(sale).filter(line=>line.productId && (returned.get(line.id)||0)<line.qty) : [];
+  const total=lines.reduce((sum,l)=>sum+refundCents(l,returned.get(l.id)||0,Number(qty[l.id]||0)),0)/100;
+  const submit=async e=>{
+    e.preventDefault();
+    const items=lines.filter(l=>Number(qty[l.id])>0).map(l=>({lineId:l.id,qty:Number(qty[l.id])}));
+    if(!items.length || busy) return;
+    setBusy(true);
+    try {
+      await processRefund({saleId,items,note});
+      setQty({}); setNote(""); setSaleId(""); setSearch("");
+      setMessage("Qaytarma qeydə alındı. Stok yeniləndi.");
+    } catch(err) { setMessage(err.message); }
+    finally {setBusy(false);}
   };
-
-  const submit = async () => {
-    if (!items.length) return;
-    const ok = await runAsync(() => processRefund({ items, note }), setMessage);
-    if (ok) {
-      setItems([]);
-      setNote("");
-      setMessage("İade kaydedildi, stok güncellendi.");
-    }
-  };
-
-  return (
-    <div>
-      <PageHeader title="Ürün İadesi Al" />
-      {message && <div className="alert alert-info">{message}</div>}
-      <div className="card form-inline-bar">
-        <input placeholder="Barkod" value={barcode} onChange={(e) => setBarcode(e.target.value)} />
-        <input type="number" min="1" value={qty} onChange={(e) => setQty(e.target.value)} />
-        <button type="button" className="btn btn-primary" onClick={addItem}>
-          Ekle
+  return <div>
+    <PageHeader title="Məhsul qaytarma"/>
+    {message && <div role="status" className="alert alert-info">{message}</div>}
+    <form className="card" onSubmit={submit}>
+      <div className="card-body form-stack">
+        <label>Çek nömrəsi, barkod və ya məhsul adı
+          <input className="form-control" value={search} onChange={e=>{setSearch(e.target.value);setSaleId("");setQty({});}}/>
+        </label>
+        <label>İlkin satış
+          <select className="form-control" required value={saleId} onChange={e=>{setSaleId(e.target.value);setQty({});}}>
+            <option value="">{matches.length?"Çeki seçin":"Uyğun satış yoxdur"}</option>
+            {matches.slice(0,200).map(s=><option key={s.id} value={s.id}>{s.code} · {formatDateTime(s.createdAt)} · {formatMoney(s.total)}</option>)}
+          </select>
+        </label>
+        {matches.length>200 && <small>İlk 200 nəticə göstərilir. Çek nömrəsi ilə axtarın.</small>}
+        {lines.map(l=>{
+          const max=l.qty-(returned.get(l.id)||0);
+          return <label key={l.id}>{l.name} · qalan {max} · {formatMoney(l.amount/l.qty)} / vahid
+            <input className="form-control" type="number" min="0" max={max} step="any" placeholder="Miqdar"
+              value={qty[l.id]||""} onChange={e=>setQty({...qty,[l.id]:e.target.value})}/>
+          </label>;
+        })}
+        <input className="form-control" placeholder="Qaytarma qeydi" value={note} onChange={e=>setNote(e.target.value)}/>
+        <button className="btn btn-warning" disabled={busy || !lines.some(l=>Number(qty[l.id])>0)}>
+          {sale?.paymentType==="open"?"Borcdan çıx":"İlkin ödəniş üsuluna qaytar"} · {formatMoney(total)}
         </button>
       </div>
-      <div className="card">
-        <div className="card-body">
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Ürün</th>
-                  <th>Miqdar</th>
-                  <th>Fiyat</th>
-                  <th>Tutar</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item, idx) => (
-                  <tr key={idx}>
-                    <td>{item.name}</td>
-                    <td>{item.qty} {item.unit}</td>
-                    <td>{isGramUnit(item.unit) ? formatMoney(item.price * 1000) + " / kq" : formatMoney(item.price)}</td>
-                    <td>{formatMoney(item.qty * item.price)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <input placeholder="İade notu" value={note} onChange={(e) => setNote(e.target.value)} style={{ marginTop: 12, width: "100%" }} />
-          <button type="button" className="btn btn-warning" style={{ marginTop: 12 }} onClick={submit}>
-            İadeyi Tamamla
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+    </form>
+  </div>;
 }

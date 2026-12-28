@@ -189,15 +189,15 @@ export const api = {
     const q = new URLSearchParams(params).toString();
     return request(`/admin/qr-orders${q ? `?${q}` : ""}`);
   },
-  updateAdminQrOrder: (id, status) =>
-    request(`/admin/qr-orders/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
+  updateAdminQrOrder: (id, status, paymentType) =>
+    request(`/admin/qr-orders/${id}`, { method: "PATCH", body: JSON.stringify({ status, paymentType }) }),
 
   getQrOrders: (params = {}) => {
     const q = new URLSearchParams(params).toString();
     return request(`/qr-orders${q ? `?${q}` : ""}`);
   },
-  updateQrOrder: (id, status) =>
-    request(`/qr-orders/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
+  updateQrOrder: (id, status, paymentType) =>
+    request(`/qr-orders/${id}`, { method: "PATCH", body: JSON.stringify({ status, paymentType }) }),
 
   getState: () => request("/state"),
 

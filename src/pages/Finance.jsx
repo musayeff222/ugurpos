@@ -37,7 +37,7 @@ function FinancePage({ title, type }) {
         }}
       >
         <input placeholder="Açıklama" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-        <input type="number" step="0.01" placeholder="Tutar" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+        <input type="number" min="0.01" step="0.01" placeholder="Tutar" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
         <select value={form.typeId} onChange={(e) => setForm({ ...form, typeId: e.target.value })}>
           {types.map((t) => (
             <option key={t.id} value={t.id}>

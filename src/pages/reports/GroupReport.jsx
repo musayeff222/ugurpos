@@ -1,3 +1,4 @@
+import { allocatedLines } from "../../../shared/ledger.js";
 import { useMemo } from "react";
 import { useStore } from "../../store/StoreContext";
 import DataTable from "../../components/ui/DataTable";
@@ -10,14 +11,13 @@ export default function GroupReport() {
   const rows = useMemo(() => {
     const map = {};
     state.sales
-      .filter((s) => s.paymentType !== "refund")
       .forEach((s) => {
-        (s.items || []).forEach((item) => {
+        allocatedLines(s).forEach((item) => {
           const product = state.products.find((p) => p.id === item.productId);
           const group = state.groups.find((g) => g.id === product?.groupId)?.name || "Diğer";
           if (!map[group]) map[group] = { id: group, group, qty: 0, total: 0 };
-          map[group].qty += item.qty;
-          map[group].total += item.qty * item.price;
+          map[group].qty += item.signedQty;
+          map[group].total += item.amount;
         });
       });
     return Object.values(map).sort((a, b) => b.total - a.total);

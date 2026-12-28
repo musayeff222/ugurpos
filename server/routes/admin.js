@@ -1,3 +1,5 @@
+import { allocatedLines,pricePerUnit } from "../../shared/ledger.js";
+import { loadSales } from "../db/index.js";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { getDb, uid, getSaleWithItems } from "../db/index.js";
@@ -60,12 +62,12 @@ function branchStats(db, branchId) {
   const month = today.slice(0, 7);
   const todayRow = db
     .prepare(
-      `SELECT COUNT(*) as c, COALESCE(SUM(total),0) as t FROM sales WHERE branch_id = ? AND ${SQL.date("created_at")}=? AND payment_type != 'refund'`
+      `SELECT COUNT(CASE WHEN payment_type!='refund' THEN 1 END) as c, COALESCE(SUM(total),0) as t FROM sales WHERE branch_id = ? AND ${SQL.date("created_at")}=?`
     )
     .get(branchId, today);
   const monthRow = db
     .prepare(
-      `SELECT COUNT(*) as c, COALESCE(SUM(total),0) as t FROM sales WHERE branch_id = ? AND ${SQL.month("created_at")}=? AND payment_type != 'refund'`
+      `SELECT COUNT(CASE WHEN payment_type!='refund' THEN 1 END) as c, COALESCE(SUM(total),0) as t FROM sales WHERE branch_id = ? AND ${SQL.month("created_at")}=?`
     )
     .get(branchId, month);
   return {
@@ -238,7 +240,7 @@ router.get("/branches/:id/workspace", (req, res) => {
   }
   const date = parseWorkspaceDate(req.query.date);
   const dayExpr = SQL.date("created_at");
-  const saleDayExpr = SQL.date("s.created_at");
+
 
   const products = db
     .prepare(
@@ -260,28 +262,8 @@ router.get("/branches/:id/workspace", (req, res) => {
       firmProductId: p.firm_product_id || null,
     }));
 
-  const saleIds = db
-    .prepare(
-      `SELECT id FROM sales WHERE branch_id = ? AND ${dayExpr} = ? ORDER BY created_at DESC LIMIT 200`
-    )
-    .all(branch.id, date);
-  const sales = saleIds.map(({ id }) => {
-    const sale = getSaleWithItems(db, id);
-    return {
-      id: sale.id,
-      code: sale.code,
-      createdAt: sale.createdAt,
-      paymentType: sale.paymentType,
-      paymentMethodId: sale.paymentMethodId,
-      paymentMethodName: sale.paymentMethodName,
-      total: sale.total,
-      cashAmount: sale.cashAmount,
-      posAmount: sale.posAmount,
-      staffName: sale.staffName,
-      itemCount: sale.items.length,
-      items: sale.items,
-    };
-  });
+  const daySales = loadSales(db,`SELECT * FROM sales WHERE branch_id=? AND ${dayExpr}=? ORDER BY created_at DESC`,branch.id,date);
+  const sales = daySales.slice(0,200).map(sale=>({...sale,itemCount:sale.items.length}));
 
   const withdrawals = db
     .prepare(
@@ -349,39 +331,23 @@ router.get("/branches/:id/workspace", (req, res) => {
     }
   });
 
-  const sold = db
-    .prepare(
-      `SELECT COALESCE(SUM(si.qty),0) as qty, COALESCE(SUM(si.qty * si.price),0) as sold,
-              COALESCE(SUM(si.qty * COALESCE(p.buy_price,0)),0) as cost
-       FROM sale_items si
-       JOIN sales s ON s.id = si.sale_id
-       LEFT JOIN products p ON p.id = si.product_id
-       WHERE s.branch_id = ? AND s.payment_type != 'refund' AND ${saleDayExpr} = ?`
-    )
-    .get(branch.id, date);
-
-  const soldProducts = db
-    .prepare(
-      `SELECT COALESCE(si.product_id, '') as product_id,
-              MAX(si.name) as product_name,
-              MAX(COALESCE(p.unit, '')) as unit,
-              COALESCE(SUM(si.qty),0) as qty,
-              COALESCE(SUM(si.qty * si.price - COALESCE(si.discount,0)),0) as amount
-       FROM sale_items si
-       JOIN sales s ON s.id = si.sale_id
-       LEFT JOIN products p ON p.id = si.product_id
-       WHERE s.branch_id = ? AND s.payment_type != 'refund' AND ${saleDayExpr} = ?
-       GROUP BY si.product_id, si.name
-       ORDER BY qty DESC, product_name ASC`
-    )
-    .all(branch.id, date)
-    .map((row) => ({
-      productId: row.product_id || "",
-      name: row.product_name || "—",
-      unit: row.unit || "",
-      qty: Number(row.qty || 0),
-      amount: Number(row.amount || 0),
-    }));
+  const byId=new Map(products.map(p=>[p.id,p]));
+  const byProduct=new Map();
+  const sold={qty:0,sold:0,cost:0};
+  for(const sale of daySales){
+    for(const line of allocatedLines(sale)){
+      const p=byId.get(line.productId);
+      const key=line.productId||line.name;
+      const row=byProduct.get(key)||{productId:line.productId,name:line.name,unit:p?.unit||"",qty:0,amount:0};
+      row.qty+=line.signedQty;
+      row.amount+=line.amount;
+      byProduct.set(key,row);
+      sold.qty+=line.signedQty;
+      sold.sold+=line.amount;
+      sold.cost+=line.signedQty*(line.unitCost ?? pricePerUnit(p?.buyPrice,p?.unit));
+    }
+  }
+  const soldProducts=[...byProduct.values()].sort((a,b)=>b.qty-a.qty);
 
   const refunds = db
     .prepare(

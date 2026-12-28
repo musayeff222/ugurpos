@@ -61,17 +61,16 @@ export default function Dashboard() {
   const stats = useMemo(() => {
     const todaySales = state.sales.filter(
       (s) =>
-        s.paymentType !== "refund" &&
         isTimestampInWindow(s.createdAt, businessWindow, { ignoreClose: true })
     );
     const monthSales = state.sales.filter(
-      (s) => s.paymentType !== "refund" && toLocalDateKey(s.createdAt).slice(0, 7) === monthPrefix
+      (s) => toLocalDateKey(s.createdAt).slice(0, 7) === monthPrefix
     );
     const sum = (list) => list.reduce((acc, s) => acc + (s.total || 0), 0);
     return {
-      todayCount: todaySales.length,
+      todayCount: todaySales.filter(s=>s.paymentType!=="refund").length,
       todayTotal: sum(todaySales),
-      monthCount: monthSales.length,
+      monthCount: monthSales.filter(s=>s.paymentType!=="refund").length,
       monthTotal: sum(monthSales),
       businessDate: businessWindow.businessDate,
       businessHours: `${businessWindow.openTime}–${businessWindow.closeTime}`,

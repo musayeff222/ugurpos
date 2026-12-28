@@ -3,12 +3,14 @@ import { offlineGet, offlineSet } from "./storage.js";
 const STORAGE_KEY = "ugurpos_sync_queue_v1";
 const listeners = new Set();
 
-function read() {
+function read(strict=false) {
   try {
-    const raw = offlineGet(STORAGE_KEY);
-    const list = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list : [];
+    const raw=offlineGet(STORAGE_KEY);
+    const list=raw==null ? [] : JSON.parse(raw);
+    if (!Array.isArray(list)) throw new Error("invalid queue");
+    return list;
   } catch {
+    if (strict) throw new Error("Oflayn növbəni oxumaq olmur. Əməliyyat saxlanmadı.");
     return [];
   }
 }
@@ -40,7 +42,7 @@ export function getQueueCount(branchId) {
 
 export function enqueueItem(item) {
   if (!item.branchId) throw new Error("Oflayn əməliyyatın filialı məlum deyil");
-  const list = read();
+  const list = read(true);
   if (list.some((row) => row.id === item.id)) return list;
   const next = [...list, { ...item, tries: 0, lastError: "", queuedAt: item.queuedAt || new Date().toISOString() }];
   write(next);
@@ -48,17 +50,18 @@ export function enqueueItem(item) {
 }
 
 export function removeQueueItem(id) {
-  write(read().filter((row) => row.id !== id));
+  write(read(true).filter((row) => row.id !== id));
 }
 
 export function updateQueueItem(id, patch) {
-  write(read().map((row) => (row.id === id ? { ...row, ...patch } : row)));
+  write(read(true).map((row) => (row.id === id ? { ...row, ...patch } : row)));
 }
 
 export function mergeQueueIntoState(state, branchId) {
   const queue = read().filter(item => branchId && item.branchId === branchId);
   if (!queue.length) return state;
 
+  const customers=(state.customers||[]).map(c=>({...c}));
   const sales = [...(state.sales || [])];
   const cashWithdrawals = [...(state.cashWithdrawals || [])];
   const expense = [...(state.expense || [])];
@@ -70,6 +73,8 @@ export function mergeQueueIntoState(state, branchId) {
       if (!sale) return;
       if (sales.some((s) => s.id === sale.id || s.clientSaleId === sale.clientSaleId)) return;
       sales.unshift(sale);
+      const customer=customers.find(c=>c.id===sale.customerId);
+      if (customer && sale.paymentType==="open") customer.debt=Math.round((Number(customer.debt||0)+sale.total)*100)/100;
       if (sale.paymentType !== "refund") {
         for (const [product, qty] of stockRequirements(products, sale.items || [], false)) {
           product.stock = Math.max(0, Number(product.stock || 0) - qty);
@@ -88,5 +93,5 @@ export function mergeQueueIntoState(state, branchId) {
     }
   });
 
-  return { ...state, products, sales, cashWithdrawals, expense };
+  return { ...state, products, customers, sales, cashWithdrawals, expense };
 }

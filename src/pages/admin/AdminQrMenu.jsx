@@ -307,10 +307,10 @@ export default function AdminQrMenu({ mode = "orders" }) {
     setMessage(t("admin.qr.linkCopied"));
   };
 
-  const updateOrderStatus = async (orderId, status) => {
+  const updateOrderStatus = async (orderId, status, paymentType) => {
     setError("");
     try {
-      await api.updateAdminQrOrder(orderId, status);
+      await api.updateAdminQrOrder(orderId, status, paymentType);
       await loadOrders();
       await loadSettings();
       setMessage("Sipariş durumu güncellendi.");
@@ -1159,13 +1159,8 @@ export default function AdminQrMenu({ mode = "orders" }) {
                       </>
                     )}
                     {order.status === "accepted" && (
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() => updateOrderStatus(order.id, "completed")}
-                      >
-                        Tamamlandı
-                      </button>
+                    <><button type="button" className="btn btn-primary btn-sm" onClick={()=>updateOrderStatus(order.id,"completed","cash")}>Nağd ödənildi</button>
+                    <button type="button" className="btn btn-success btn-sm" onClick={()=>updateOrderStatus(order.id,"completed","pos")}>Kartla ödənildi</button></>
                     )}
                   </div>
                   <small className="admin-qr-order-time">{new Date(order.createdAt).toLocaleString("tr-TR")}</small>

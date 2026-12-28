@@ -344,5 +344,5 @@ test("Baku calendar and late offline sale update original closing report once",a
   const late={...saleBody(id),createdAt:day+"T08:00:00Z",clientSaleId:"test-late-12345"};
   assert.equal((await post("/sales",late)).status,201);
   assert.equal((await post("/sales",late)).status,200);
-  assert.equal(db.prepare("SELECT closing_cash FROM business_day_reports WHERE id=?").get(close.id).closing_cash,10);
+  assert.equal(Number(db.prepare("SELECT closing_cash FROM business_day_reports WHERE id=?").get(close.id).closing_cash),10);
 });

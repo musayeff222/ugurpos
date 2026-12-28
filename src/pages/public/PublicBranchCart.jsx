@@ -102,11 +102,11 @@ export default function PublicBranchCart() {
                     <strong>{line.name}</strong>
                     <div className="ps-price">{money(line.price * line.qty)}</div>
                     <div className="ps-qty">
-                      <button type="button" onClick={() => updateQty(line.productId, line.qty - 1)}>
+                      <button type="button" onClick={() => updateQty(line.productId, line.qty - (line.gram?100:1))}>
                         −
                       </button>
-                      <span>{line.qty}</span>
-                      <button type="button" onClick={() => updateQty(line.productId, line.qty + 1)}>
+                      {line.gram ? <label><input aria-label="Qram" type="number" min="1" max="1000" step="1" style={{width:66}} value={line.qty} onChange={e=>updateQty(line.productId,Math.max(1,Number(e.target.value)))}/> q</label> : <span>{line.qty}</span>}
+                      <button type="button" onClick={() => updateQty(line.productId, line.qty + (line.gram?100:1))}>
                         +
                       </button>
                     </div>

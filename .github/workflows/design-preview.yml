@@ -1,7 +1,7 @@
 name: UgurPOS design preview
 on:
   push:
-    branches: [design/ugurpos-1.4, fix/pos-integrity, refactor/pos-core]
+    branches: [design/ugurpos-1.4, fix/pos-integrity, refactor/pos-core, fix/core-ledger]
   workflow_dispatch:
 permissions:
   contents: read

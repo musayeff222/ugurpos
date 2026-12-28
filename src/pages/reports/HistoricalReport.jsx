@@ -13,12 +13,11 @@ export default function HistoricalReport() {
   const rows = useMemo(() => {
     const map = {};
     state.sales
-      .filter((s) => s.paymentType !== "refund")
       .forEach((s) => {
         const day = toLocalDateKey(s.createdAt);
         if (!day || day < from || day > to) return;
         if (!map[day]) map[day] = { id: day, date: day, count: 0, total: 0 };
-        map[day].count += 1;
+        if(s.paymentType!=="refund") map[day].count += 1;
         map[day].total += s.total;
       });
     return Object.values(map).sort((a, b) => b.date.localeCompare(a.date));

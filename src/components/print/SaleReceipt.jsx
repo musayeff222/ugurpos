@@ -1,3 +1,4 @@
+import { getDisplayCurrency } from "../../utils/format";
 import { formatMoney, formatDateTime } from "../../utils/format";
 import "../../styles/print-receipt.css";
 
@@ -22,20 +23,20 @@ export function buildReceiptText(data) {
         `${item.name}\n  ${item.qty} x ${Number(item.price).toFixed(2)} = ${(item.qty * item.price).toFixed(2)}`
     ),
     "",
-    `TOPLAM: ${Number(data.total).toFixed(2)} AZN`,
+    `TOPLAM: ${Number(data.total).toFixed(2)} ${getDisplayCurrency()}`,
     `Ödeme: ${
       data.paymentType === "other"
         ? data.paymentMethodName || "Diğer"
         : PAYMENT_LABELS[data.paymentType] || data.paymentType || "-"
     }`,
     data.paymentType === "partial" && data.cashAmount != null
-      ? `Nakit: ${Number(data.cashAmount).toFixed(2)} AZN`
+      ? `Nakit: ${Number(data.cashAmount).toFixed(2)} ${getDisplayCurrency()}`
       : null,
     data.paymentType === "partial" && data.posAmount != null
-      ? `Kart: ${Number(data.posAmount).toFixed(2)} AZN`
+      ? `Kart: ${Number(data.posAmount).toFixed(2)} ${getDisplayCurrency()}`
       : null,
-    data.paidAmount != null ? `Ödenen: ${Number(data.paidAmount).toFixed(2)} AZN` : null,
-    data.change > 0 ? `Para Üstü: ${Number(data.change).toFixed(2)} AZN` : null,
+    data.paidAmount != null ? `Ödenen: ${Number(data.paidAmount).toFixed(2)} ${getDisplayCurrency()}` : null,
+    data.change > 0 ? `Para Üstü: ${Number(data.change).toFixed(2)} ${getDisplayCurrency()}` : null,
     data.note ? `Not: ${data.note}` : null,
     "",
     "Teşekkür ederiz.",
@@ -90,11 +91,11 @@ export default function SaleReceipt({ data, paper = "thermal", copyLabel = "" })
       <div className="sale-receipt__totals">
         <div className="sale-receipt__row">
           <span>Ara Toplam</span>
-          <span>{subtotal.toFixed(2)} AZN</span>
+          <span>{subtotal.toFixed(2)} {getDisplayCurrency()}</span>
         </div>
         {Number(data.discount) > 0 && (
           <div className="sale-receipt__row">
-            <span>İskonto ({data.discountType === "Yüzde" ? `%${data.discount}` : "AZN"})</span>
+            <span>İskonto ({data.discountType === "Yüzde" ? `%${data.discount}` : getDisplayCurrency()})</span>
             <span>-{Number(data.discount).toFixed(2)}</span>
           </div>
         )}
@@ -110,24 +111,24 @@ export default function SaleReceipt({ data, paper = "thermal", copyLabel = "" })
           <>
             <div className="sale-receipt__row">
               <span>Nakit</span>
-              <span>{Number(data.cashAmount || 0).toFixed(2)} AZN</span>
+              <span>{Number(data.cashAmount || 0).toFixed(2)} {getDisplayCurrency()}</span>
             </div>
             <div className="sale-receipt__row">
               <span>Kart</span>
-              <span>{Number(data.posAmount || 0).toFixed(2)} AZN</span>
+              <span>{Number(data.posAmount || 0).toFixed(2)} {getDisplayCurrency()}</span>
             </div>
           </>
         )}
         {data.paidAmount != null && (
           <div className="sale-receipt__row">
             <span>Ödenen</span>
-            <span>{Number(data.paidAmount).toFixed(2)} AZN</span>
+            <span>{Number(data.paidAmount).toFixed(2)} {getDisplayCurrency()}</span>
           </div>
         )}
         {Number(data.change) > 0 && (
           <div className="sale-receipt__row">
             <span>Para Üstü</span>
-            <span>{Number(data.change).toFixed(2)} AZN</span>
+            <span>{Number(data.change).toFixed(2)} {getDisplayCurrency()}</span>
           </div>
         )}
       </div>

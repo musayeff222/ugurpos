@@ -75,7 +75,7 @@ export function CreateInvoice() {
         <label>Tarih</label>
         <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
         <label>Tutar</label>
-        <input type="number" step="0.01" value={form.total} onChange={(e) => setForm({ ...form, total: e.target.value })} required />
+        <input type="number" min="0.01" step="0.01" value={form.total} onChange={(e) => setForm({ ...form, total: e.target.value })} required />
         <div className="form-actions">
           <button type="submit" className="btn btn-success">
             Kaydet

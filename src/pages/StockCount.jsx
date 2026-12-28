@@ -46,7 +46,7 @@ export default function StockCount() {
             </option>
           ))}
         </select>
-        <input type="number" placeholder="Sayım sonucu" value={form.counted} onChange={(e) => setForm({ ...form, counted: e.target.value })} required />
+        <input type="number" min="0" placeholder="Sayım sonucu" value={form.counted} onChange={(e) => setForm({ ...form, counted: e.target.value })} required />
         <input placeholder="Not" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
         <button type="submit" className="btn btn-success">
           Sayım Kaydet

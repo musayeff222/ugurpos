@@ -156,12 +156,12 @@ router.get("/dashboard/summary", (req, res) => {
   const month = today.slice(0, 7);
   const todaySales = db
     .prepare(
-      `SELECT COUNT(*) as c, COALESCE(SUM(total),0) as t FROM sales WHERE branch_id = ? AND ${SQL.date("created_at")}=? AND payment_type != 'refund'`
+      `SELECT COUNT(CASE WHEN payment_type!='refund' THEN 1 END) as c, COALESCE(SUM(total),0) as t FROM sales WHERE branch_id = ? AND ${SQL.date("created_at")}=?`
     )
     .get(branchId, today);
   const monthSales = db
     .prepare(
-      `SELECT COUNT(*) as c, COALESCE(SUM(total),0) as t FROM sales WHERE branch_id = ? AND ${SQL.month("created_at")}=? AND payment_type != 'refund'`
+      `SELECT COUNT(CASE WHEN payment_type!='refund' THEN 1 END) as c, COALESCE(SUM(total),0) as t FROM sales WHERE branch_id = ? AND ${SQL.month("created_at")}=?`
     )
     .get(branchId, month);
   const debt = db.prepare("SELECT COALESCE(SUM(debt),0) as t FROM customers WHERE branch_id = ?").get(branchId);
@@ -1310,15 +1310,8 @@ router.get("/reports/daily", (req, res) => {
   const { openTime, closeTime } = getBranchBusinessHours(branch);
   const date = req.query.date || getActiveBusinessWindow(branch).businessDate;
   const range = getInclusiveReportRangeForBusinessDate(date, openTime, closeTime);
-  const sales = db
-    .prepare(
-      "SELECT id, created_at FROM sales WHERE branch_id = ? AND payment_type != 'refund' ORDER BY created_at DESC"
-    )
-    .all(req.branchId)
-    .filter((row) =>
-      isTimestampInReportRange(row.created_at, range.startDate, range.endDate, range.startTime, range.endTime)
-    )
-    .map((row) => getSaleWithItems(db, row.id));
+  const sales = loadSales(db, `SELECT * FROM sales WHERE branch_id=? AND ${SQL.date("created_at")} BETWEEN ? AND ? ORDER BY created_at DESC`, req.branchId,range.startDate,range.endDate)
+    .filter(row=>isTimestampInReportRange(row.createdAt,range.startDate,range.endDate,range.startTime,range.endTime));
   res.json(sales);
 });
 
@@ -1327,8 +1320,8 @@ router.get("/reports/historical", (req, res) => {
   const to = req.query.to || localDateISO();
   const rows = getDb()
     .prepare(`
-      SELECT ${SQL.date("created_at")} as date, COUNT(*) as count, SUM(total) as total
-      FROM sales WHERE branch_id = ? AND payment_type != 'refund' AND ${SQL.date("created_at")} BETWEEN ? AND ?
+      SELECT ${SQL.date("created_at")} as date, COUNT(CASE WHEN payment_type!='refund' THEN 1 END) as count, SUM(total) as total
+      FROM sales WHERE branch_id = ? AND ${SQL.date("created_at")} BETWEEN ? AND ?
       GROUP BY ${SQL.date("created_at")} ORDER BY date DESC
     `)
     .all(req.branchId, from, to);

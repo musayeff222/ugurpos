@@ -201,7 +201,7 @@ export default function ProductForm() {
         </select>
 
         <label>Stok</label>
-        <input type="number" value={form.stock} onChange={(e) => setField("stock", e.target.value)} />
+        <input type="number" min="0" value={form.stock} onChange={(e) => setField("stock", e.target.value)} />
 
         <label>Kritik Stok</label>
         <input type="number" value={form.criticalStock} onChange={(e) => setField("criticalStock", e.target.value)} />

@@ -1,3 +1,4 @@
+import { allocatedLines, pricePerUnit } from "../../../shared/ledger.js";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
@@ -106,7 +107,7 @@ export default function DailyReport() {
   const productBuyMap = useMemo(() => {
     const map = {};
     state.products.forEach((product) => {
-      map[product.id] = Number(product.buyPrice) || 0;
+      map[product.id] = pricePerUnit(product.buyPrice,product.unit);
     });
     return map;
   }, [state.products]);
@@ -127,8 +128,8 @@ export default function DailyReport() {
     .filter((sale) => sale.paymentType === "refund")
     .reduce((sum, sale) => sum + Math.abs(sale.total || 0), 0);
 
-  const cashTotal = rows.reduce((sum, row) => sum + getSalePaymentParts(row).cash, 0);
-  const cardTotal = rows.reduce((sum, row) => sum + getSalePaymentParts(row).pos, 0);
+  const cashTotal = filteredSales.reduce((sum, row) => sum + getSalePaymentParts(row).cash, 0);
+  const cardTotal = filteredSales.reduce((sum, row) => sum + getSalePaymentParts(row).pos, 0);
   const openTotal = rows.filter((row) => row.paymentType === "open").reduce((sum, row) => sum + row.total, 0);
   const partialTotal = rows.filter((row) => row.paymentType === "partial").reduce((sum, row) => sum + row.total, 0);
   const total = rows.reduce((sum, row) => sum + row.total, 0);
@@ -157,21 +158,23 @@ export default function DailyReport() {
     .filter((invoice) => isDateInRange(invoice.date, applied.startDate, applied.endDate))
     .reduce((sum, invoice) => sum + Number(invoice.total || 0), 0);
 
-  const productCost = rows.reduce((sum, sale) => {
+  const productCost = filteredSales.reduce((sum, sale) => {
     return (
       sum +
-      (sale.items || []).reduce((itemSum, item) => {
-        const buyPrice = productBuyMap[item.productId] || 0;
-        return itemSum + item.qty * buyPrice;
+      allocatedLines(sale).reduce((itemSum, item) => {
+        const buyPrice = item.unitCost ?? productBuyMap[item.productId] ?? 0;
+        return itemSum + item.signedQty * buyPrice;
       }, 0)
     );
   }, 0);
 
-  const profit = total - productCost;
+  const profit = total - refundTotal - productCost;
   const profitPct = productCost > 0 ? (profit / productCost) * 100 : 0;
-  const netProfit = profit + incomesTotal - expensesTotal - refundTotal - withdrawalsTotal;
-  const cashRegisterTotal = cashTotal - expensesTotal - withdrawalsTotal;
-  const receivedPayments = 0;
+  const netProfit = profit + incomesTotal - expensesTotal - withdrawalsTotal;
+  const receivedPayments = (state.customerPayments || [])
+    .filter(p=>isTimestampInReportRange(p.createdAt,applied.startDate,applied.endDate,applied.startTime,applied.endTime))
+    .reduce((sum,p)=>sum+Number(p.amount),0);
+  const cashRegisterTotal = cashTotal + receivedPayments - expensesTotal - withdrawalsTotal;
 
   const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -195,14 +198,15 @@ export default function DailyReport() {
     { label: "Gelirler", value: formatMoney(incomesTotal) },
     { label: "Giderler", value: formatMoney(expensesTotal) },
     { label: "Kassadan Xərc", value: formatMoney(withdrawalsTotal) },
-    { label: "Nakit Kasa", value: formatMoney(cashRegisterTotal), hint: "Nakit − giderler − kassa xərci" },
+    { label: "Nakit Kasa", value: formatMoney(cashRegisterTotal), hint: "Nakit + tahsilat − giderler − kassa xərci" },
     {
       label: "Kâr",
       value: formatMoney(profit),
       hint: productCost > 0 ? `(%${profitPct.toFixed(0)})` : "",
     },
     { label: "Net Kâr", value: formatMoney(netProfit) },
-    { label: "Ciro", value: formatMoney(total) },
+    { label: "İade", value: formatMoney(refundTotal) },
+    { label: "Ciro", value: formatMoney(total-refundTotal) },
     { label: "Ürün Maliyeti", value: formatMoney(productCost) },
   ];
 

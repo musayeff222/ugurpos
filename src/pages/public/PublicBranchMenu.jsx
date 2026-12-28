@@ -1,3 +1,4 @@
+import { isGram,pricePerUnit } from "../../../shared/ledger.js";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import PublicQrShell from "../../components/public/PublicQrShell";
@@ -47,13 +48,14 @@ export default function PublicBranchMenu() {
   const money = (v) => formatPublicMoney(v);
 
   const addToCart = (product) => {
+    const gram=isGram(product.unit);
     const imageUrl = getPublicProductImageSrc(branchId, product);
     setCart((prev) => {
       const existing = prev.find((line) => line.productId === product.id);
       if (existing) {
-        return prev.map((line) => (line.productId === product.id ? { ...line, qty: line.qty + 1 } : line));
+        return prev.map((line) => (line.productId === product.id ? { ...line, qty: line.qty + (gram?100:1) } : line));
       }
-      return [...prev, { productId: product.id, name: product.name, price: product.price1, qty: 1, imageUrl }];
+      return [...prev, { productId: product.id, name: product.name, price: pricePerUnit(product.price1,product.unit), gram, qty: gram?100:1, imageUrl }];
     });
   };
 
@@ -127,7 +129,7 @@ export default function PublicBranchMenu() {
               key={product.id}
               product={product}
               imageSrc={getPublicProductImageSrc(branchId, product)}
-              priceLabel={money(product.price1)}
+              priceLabel={money(product.price1)+(isGram(product.unit)?" / kq":"")}
               canOrder={canOrder}
               onAdd={() => addToCart(product)}
             />

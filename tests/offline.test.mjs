@@ -52,3 +52,29 @@ test("250 gram refund and cash validations match online",async()=>{
   assert.throws(()=>buildLocalSale({...sale,paidAmount:2},"sample"));
   assert.throws(()=>buildLocalSale({...sale,paymentType:"partial",cashAmount:-1,posAmount:4},"sample"));
 });
+
+test("unreadable queue cannot be overwritten and customer balance changes once",()=>{
+  const local={id:"offline-1",clientSaleId:"offline-1",items:[],paymentType:"open",customerId:"c",total:10};
+  enqueueItem({id:local.id,branchId:"audit",type:"sale",local});
+  const read=localStorage.getItem;
+  try {
+    localStorage.getItem=()=>{throw Error("temporary fault")};
+    assert.throws(()=>enqueueItem({id:"other",branchId:"audit"}));
+  } finally {localStorage.getItem=read;}
+  const state=mergeQueueIntoState({customers:[{id:"c",debt:5}]},"audit");
+  assert.equal(mergeQueueIntoState(state,"audit").customers[0].debt,15);
+});
+test("offline balance excludes previous day, includes cash repayments, refunds and expenses",async()=>{
+  const {estimateLocalBalance}=await import("../src/offline/balance.js");
+  const createdAt="2025-01-02T10:00:00";
+  const result=estimateLocalBalance({
+    sales:[{paymentType:"cash",total:90,createdAt:"2025-01-01T10:00:00"},{paymentType:"cash",total:30,createdAt},{paymentType:"refund",cashAmount:-4,createdAt}],
+    customerPayments:[{amount:6,createdAt}],expense:[{amount:3,date:"2025-01-02"}],cashWithdrawals:[{amount:5,createdAt}]
+  },new Date(createdAt));
+  assert.equal(result.balance,24);
+});
+test("discount cents are shared across products without rounding loss",async()=>{
+  const {allocatedLines,refundCents}=await import("../shared/ledger.js");
+  const lines=allocatedLines({total:7.01,items:[{id:"a",price:5,qty:1},{id:"b",price:5,qty:1}]});
+  assert.equal(lines.reduce((sum,line)=>sum+refundCents(line,0,0.5)+refundCents(line,0.5,0.5),0),701);
+});

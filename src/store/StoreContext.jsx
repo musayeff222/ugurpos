@@ -120,6 +120,11 @@ export function StoreProvider({ children }) {
         const keepLocal = () => {
           stockRequirements(state.products || [], body.items);
           const local = buildLocalSale(body, clientSaleId);
+          if (local.paymentType==="open") {
+            const customer=state.customers.find(c=>c.id===local.customerId);
+            if (!customer || (customer.creditLimit>0 && Math.round((Number(customer.debt)+local.total)*100)>Math.round(customer.creditLimit*100)))
+              throw new Error("Müştərini və kredit limitini yoxlayın");
+          }
           enqueueItem({ id: clientSaleId, type: "sale", branchId: activeBranchId, payload: body, local });
           const next = applyState(activeBranchId, { ...state });
           setState(next);
@@ -294,8 +299,8 @@ export function StoreProvider({ children }) {
         return refresh();
       },
 
-      processRefund: async ({ items, note }) => {
-        await api.createRefund({ items, note });
+      processRefund: async ({ saleId, items, note }) => {
+        await api.createRefund({ saleId, items, note });
         return refresh();
       },
 
