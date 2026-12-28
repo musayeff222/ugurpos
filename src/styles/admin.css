@@ -3583,3 +3583,26 @@ button.admin-branch-card {
 .branch-stock-track::before {content:""; display:block; margin:3px; width:20px; height:20px; border-radius:50%; background:white}
 .branch-stock-policy[aria-checked=true] .branch-stock-track {background:#10734e}
 .branch-stock-policy[aria-checked=true] .branch-stock-track::before {transform:translateX(20px)}
+
+.sale-editor, .sale-editor section, .sale-editor label {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.sale-editor section {
+  border: 1px solid #d6e5df;
+  border-radius: 12px;
+  padding: 12px;
+}
+.sale-editor :is(select,input,textarea) {
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+  padding: 9px;
+  border-radius: 8px;
+  border: 1px solid #a3bab1;
+  min-height: 44px;
+}
+.sale-editor [role="alert"] { color: #ae2323; }
+.modal-panel:has(.sale-editor) .modal-footer { flex-wrap: wrap; }

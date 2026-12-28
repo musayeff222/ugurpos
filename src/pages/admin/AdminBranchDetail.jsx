@@ -1,3 +1,4 @@
+import SaleEditor from "./SaleEditor";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
@@ -63,6 +64,7 @@ export default function AdminBranchDetail() {
   });
   const [stockEdits, setStockEdits] = useState({});
   const [salaryEdits, setSalaryEdits] = useState({});
+  const [editing,setEditing] = useState(null);
   const [sale, setSale] = useState(null);
   const [message, setMessage] = useState(location.state?.message || "");
   const [error, setError] = useState("");
@@ -356,7 +358,7 @@ export default function AdminBranchDetail() {
     .reduce((sum, row) => sum + (Number(row.qty) || 0), 0);
   const isFranchise = branch?.kind === "franchise";
   const visibleTabs = isFranchise
-      ? TABS.filter((item) => ["stock", "staff", "settings"].includes(item.id))
+      ? TABS.filter((item) => ["stock", "cash", "staff", "settings"].includes(item.id))
       : TABS;
   const currentTab = visibleTabs.some((item) => item.id === tab) ? tab : visibleTabs[0]?.id || "settings";
   const showDateFilter = ["sold", "cash", "expenses", "reports"].includes(currentTab);
@@ -685,7 +687,7 @@ export default function AdminBranchDetail() {
                       <th>Fiş</th>
                       <th>Ödeme</th>
                       <th>Personel</th>
-                      <th>Tutar</th>
+                      <th>Tutar</th><th>Əməliyyat</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -699,11 +701,15 @@ export default function AdminBranchDetail() {
                         <td data-label="Ödeme">{salePaymentLabel(s)}</td>
                         <td data-label="Personel">{s.staffName || "—"}</td>
                         <td data-label="Tutar">{formatMoney(s.total)}</td>
+                        <td data-label="Əməliyyat">
+                          {s.paymentType!=="refund" && <button type="button" className="btn btn-primary btn-sm"
+                            onClick={event=>{event.stopPropagation();setEditing(s);}}>Düzəliş et</button>}
+                        </td>
                       </tr>
                     ))}
                     {!workspace?.sales?.length && (
                       <tr>
-                        <td colSpan={5} className="erp-table__empty">
+                        <td colSpan={6} className="erp-table__empty">
                           Seçilmiş gündə satış yoxdur.
                         </td>
                       </tr>
@@ -1054,6 +1060,17 @@ export default function AdminBranchDetail() {
         </>
       )}
 
+      {editing && <SaleEditor sale={editing} products={workspace?.products || []} branchId={id}
+        onClose={()=>setEditing(null)} onSaved={async()=>{
+          setEditing(null);
+          setError("");
+          setMessage("Satış düzəldildi.");
+          try {
+            await Promise.all([loadWorkspace(workspaceDate),loadBranch()]);
+          } catch {
+            setError("Düzəliş saxlandı. Son məlumatları görmək üçün səhifəni yeniləyin.");
+          }
+        }}/>}
       <Modal open={!!sale} title={sale ? `Fiş ${sale.code}` : ""} onClose={() => setSale(null)}>
         {sale && (
           <>
@@ -1083,6 +1100,8 @@ export default function AdminBranchDetail() {
             </table>
             <p>
               <strong>Toplam {formatMoney(sale.total)}</strong>
+              {sale.paymentType!=="refund" && <button type="button" className="btn btn-primary"
+                onClick={()=>{setSale(null);setEditing(sale);}}>Düzəliş et</button>}
             </p>
           </>
         )}

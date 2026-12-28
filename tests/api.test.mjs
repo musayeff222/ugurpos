@@ -431,6 +431,41 @@ test("recipe ingredients may run negative only on opt-in and refunds restore gra
   assert.equal(stock(),0);
 });
 
+test("admin edits a receipt from branch workspace with atomic stock and payment updates",async()=>{
+  const group=await post("/admin/catalog/groups",{name:"Correction"});
+  const catalog=await post("/admin/catalog/products",{name:"Replacement",groupId:group.data.id,price1:10,price2:10,unit:"Adet",onSalePage:true});
+  const second=db.prepare("SELECT id FROM products WHERE branch_id=? AND firm_product_id=?").get(branch,catalog.data.id).id;
+  db.prepare("UPDATE products SET stock=20 WHERE id=?").run(second);
+  const first=await createItem();
+  const stock=id=>db.prepare("SELECT stock FROM products WHERE id=?").get(id).stock;
+  const sale=(await post("/sales",saleBody(first))).data;
+  const path="/admin/branches/"+branch;
+  const read=async()=> (await request(path+"/workspace",{token:admin})).data.sales.find(x=>x.id===sale.id);
+  const patch=(body,token=admin)=>request(path+"/sales/"+sale.id,{method:"PATCH",token,body});
+  const body={...await read(),paymentType:"pos",reason:"Yanlış ödəniş"};
+  assert.ok([401,403].includes((await patch(body,staff)).status));
+  assert.equal((await patch({...body,reason:" "})).status,409);
+  const saved=await patch(body);
+  assert.equal(saved.status,200,JSON.stringify(saved.data));
+  assert.equal(saved.data.posAmount,10);
+  assert.equal(saved.data.code,sale.code);
+  assert.equal(stock(first),19);
+  assert.equal((await patch(body)).status,409);
+  const split={...await read(),reason:"Məhsul",paymentType:"partial",cashAmount:6,posAmount:14,
+    items:[{productId:second,qty:2,price:10}]};
+  assert.equal((await patch({...split,paymentType:"cash",items:[{productId:second,qty:21,price:10}]})).status,409);
+  assert.equal(stock(first),19);
+  const changed=await patch(split);
+  assert.equal(changed.status,200,JSON.stringify(changed.data));
+  assert.equal(changed.data.total,20);
+  assert.equal(changed.data.cashAmount,6);
+  assert.equal(stock(first),20);
+  assert.equal(stock(second),18);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM activity_logs WHERE ref_id=? AND type='sale_edit'").get(sale.id).n,2);
+  await returnLine(changed.data,1);
+  assert.equal((await patch({...await read(),paymentType:"cash",reason:"Test"})).status,409);
+});
+
 test("admin reset needs independent approval, correct device, account and single unexpired use",async()=>{
   const url="/auth/admin-recovery/";
   const headers={"X-Ugur-Recovery":"1"};

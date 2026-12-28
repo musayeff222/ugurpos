@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import { getBranchLabel } from "../../utils/branchDisplay";
 
 const TYPE_LABELS = {
+  sale_edit: "Satış düzəlişi",
   branch_login: "Şube girişi",
   admin_login: "Admin girişi",
   qr_order: "Web siparişi",
@@ -73,7 +74,7 @@ export default function AdminActivity() {
                 {item.branchName && (
                   <p className="admin-activity-feed__branch">{getBranchLabel({ name: item.branchName })}</p>
                 )}
-                {item.detail && <p className="hint-text">{item.detail}</p>}
+                {item.detail && <p className="hint-text" style={{whiteSpace:"pre-wrap"}}>{item.detail}</p>}
                 {item.type === "qr_order" && (
                   <Link to="/admin/qr-menu" className="admin-activity-feed__link">
                     Siparişlere git →

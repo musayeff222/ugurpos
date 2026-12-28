@@ -68,6 +68,7 @@ try {
     const record = await api("/admin/branches",{name:"Test "+kind,email,password,kind},admin.token);
     policyBranches.push([kind,record.id]);
     accounts[kind] = await api("/auth/branch-login",{email,password});
+    await api("/sales",{items:[{qty:1,price:8}],paymentType:"pos",paidAmount:8},accounts[kind].token);
   }
   browser = await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH || undefined});
   for(const width of [1440,390,320]){
@@ -94,6 +95,16 @@ try {
       await detail.waitForSelector('.branch-stock-policy[aria-checked="true"]',{timeout:5000});
       await policy.click();
       await detail.waitForSelector('.branch-stock-policy[aria-checked="false"]',{timeout:5000});
+      if(width===320) {
+        await detail.getByRole("button",{name:"Kasa",exact:true}).click();
+        await detail.getByRole("button",{name:"Düzəliş et",exact:true}).first().click();
+        await detail.getByLabel("Ödəniş üsulu").selectOption("cash");
+        await detail.getByLabel("Düzəliş səbəbi").fill("Nağd alınıb");
+        assert.ok(await detail.locator(".sale-editor").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        await detail.getByRole("button",{name:"Yoxla",exact:true}).click();
+        await detail.getByRole("button",{name:"Təsdiqlə və saxla"}).click();
+        await detail.getByText("Satış düzəldildi.",{exact:true}).waitFor({timeout:5000});
+      }
       await detail.close();
     }
     await context.close();

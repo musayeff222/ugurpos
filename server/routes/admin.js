@@ -1,3 +1,4 @@
+import { correctSale, saleRevision } from "../utils/saleCorrection.js";
 import { allocatedLines,pricePerUnit } from "../../shared/ledger.js";
 import { loadSales } from "../db/index.js";
 import { Router } from "express";
@@ -263,7 +264,7 @@ router.get("/branches/:id/workspace", (req, res) => {
     }));
 
   const daySales = loadSales(db,`SELECT * FROM sales WHERE branch_id=? AND ${dayExpr}=? ORDER BY created_at DESC`,branch.id,date);
-  const sales = daySales.slice(0,200).map(sale=>({...sale,itemCount:sale.items.length}));
+  const sales = daySales.slice(0,200).map(sale=>({...sale,revision:saleRevision(sale),itemCount:sale.items.length}));
 
   const withdrawals = db
     .prepare(
@@ -390,6 +391,18 @@ router.get("/branches/:id/workspace", (req, res) => {
       withdrawalTotal: withdrawals.reduce((sum, row) => sum + row.amount, 0),
     },
   });
+});
+
+router.patch("/branches/:id/sales/:saleId", (req,res,next) => {
+  const db=getDb();
+  const branch=getBranchOr404(db,req.params.id,req.user.firmId);
+  if(!branch) return res.status(404).json({error:"Filial tapılmadı"});
+  try {
+    res.json(correctSale(db,branch,req.user,req.params.saleId,req.body));
+  } catch(error) {
+    if(error.code) return next(error);
+    res.status(error.status||400).json({error:error.message});
+  }
 });
 
 router.patch("/branches/:id/stock-policy", (req, res) => {
