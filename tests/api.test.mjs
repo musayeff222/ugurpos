@@ -466,6 +466,35 @@ test("admin edits a receipt from branch workspace with atomic stock and payment 
   assert.equal((await patch({...await read(),paymentType:"cash",reason:"Test"})).status,409);
 });
 
+for(const kind of ["sales","franchise"]) test(kind+" checkout tracks missing recipe stock only with branch permission",async()=>{
+  const email=kind+"-missing@example.com";
+  const id=(await post("/admin/branches",{kind,email,password,name:kind+" missing"})).data.id;
+  const token=(await request("/auth/branch-login",{body:{email,password}})).data.token;
+  const groupId=(await post("/admin/catalog/groups",{name:"Missing "+kind})).data.id;
+  const name="Missing ingredient "+kind;
+  const meal=await post("/admin/catalog/products",{groupId,name:"Dish "+kind,unit:"Adet",price1:10,ingredients:[{name,grams:75}]});
+  const product=db.prepare("SELECT id FROM products WHERE branch_id=? AND firm_product_id=?").get(id,meal.data.id);
+  const stocks=()=>db.prepare("SELECT * FROM products WHERE branch_id=? AND name=?").all(id,name);
+  const sell=paymentType=>request("/sales",{token,body:{...saleBody(product.id),paymentType}});
+  assert.equal((await sell("cash")).status,409);
+  assert.equal(stocks().length,0);
+  await policy(id,true);
+  const sale=await sell("pos");
+  assert.equal(sale.status,201,JSON.stringify(sale.data));
+  assert.equal(stocks()[0].stock,-75);
+  assert.equal(stocks()[0].on_sale_page,0);
+  assert.equal((await sell("cash")).status,201);
+  assert.equal(stocks()[0].stock,-150);
+  await policy(id,false);
+  assert.equal((await sell("pos")).status,409);
+  assert.equal((await request("/refunds",{token,body:{saleId:sale.data.id,items:[{lineId:sale.data.items[0].id,qty:1}]}})).status,201);
+  assert.equal(stocks()[0].stock,-75);
+  await post("/admin/catalog/products",{groupId,name,unit:"qram",price1:12});
+  assert.equal(stocks().length,1);
+  assert.equal(stocks()[0].stock,-75);
+  assert.ok(stocks()[0].firm_product_id);
+});
+
 test("admin reset needs independent approval, correct device, account and single unexpired use",async()=>{
   const url="/auth/admin-recovery/";
   const headers={"X-Ugur-Recovery":"1"};

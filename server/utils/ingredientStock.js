@@ -1,13 +1,7 @@
 import { listFirmProductIngredients } from "./firmCatalog.js";
 
-export function normName(value) {
-  return String(value || "")
-    .trim()
-    .toLocaleLowerCase("tr-TR")
-    .replace(/ı/g, "i")
-    .replace(/i̇/g, "i")
-    .replace(/\s+/g, " ");
-}
+import { normName, openIngredientBalance } from "./ingredientBalance.js";
+export { normName };
 
 function isGramUnit(unit) {
   const value = String(unit || "").toLocaleLowerCase("tr-TR");
@@ -59,7 +53,7 @@ export function productUsesRecipe(db, branchId, productId) {
 // Check the branch policy inside the stock update, including offline replays.
 // Product and branch identity remain mandatory even when overselling is enabled.
 export function prepareStockDeduction(db) {
-  return db.prepare(`UPDATE products SET stock = stock - ?
+  return db.prepare(`UPDATE products SET stock = COALESCE(stock,0) - ?
     WHERE id = ? AND branch_id = ? AND (stock >= ? OR EXISTS (
       SELECT 1 FROM branches b WHERE b.id = products.branch_id AND b.allow_negative_stock = 1
     ))`);
@@ -84,7 +78,8 @@ export function adjustRecipeStock(db, branchId, soldProductId, saleQty, directio
   for (const recipe of recipes) {
     const grams = Number(recipe.grams) * qty;
     if (!(grams > 0)) continue;
-    const stock = findIngredientStock(db, branchId, recipe.name);
+    const stock = findIngredientStock(db, branchId, recipe.name) ||
+      (direction === "deduct" && openIngredientBalance(db, branchId, recipe.name));
     if (!stock) {
       throw new Error("Stok kifayət deyil: " + recipe.name);
     }

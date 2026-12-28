@@ -1,3 +1,4 @@
+import { balanceId } from "./ingredientBalance.js";
 import { branchImageMatchesCatalog, copyCatalogImageToBranch, deleteCatalogImage } from "./catalogImage.js";
 
 function uid(prefix = "id") {
@@ -185,10 +186,18 @@ export function ensureBranchGroup(db, branchId, firmGroup) {
 }
 
 function upsertBranchProduct(db, firmId, branchId, firmProduct, branchGroupId) {
-  const existing = db
+  let existing = db
     .prepare("SELECT * FROM products WHERE branch_id = ? AND firm_product_id = ?")
     .get(branchId, firmProduct.id);
 
+  // Link the existing inventory balance when the ingredient enters the catalog.
+  if (!existing) {
+    const id = balanceId(branchId,firmProduct.name);
+    const linked = db.prepare(`UPDATE products SET firm_product_id=? WHERE id=? AND branch_id=?
+      AND barcode=? AND firm_product_id IS NULL AND active=0 AND on_sale_page=0`)
+      .run(firmProduct.id,id,branchId,id);
+    if (linked.changes) existing={id};
+  }
   if (existing) {
     db.prepare(
       `UPDATE products SET barcode=?, stock_code=?, name=?, group_id=?, critical_stock=?, vat=?,

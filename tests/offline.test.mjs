@@ -94,3 +94,18 @@ test("offline permission keeps negative balances without skipping product checks
   assert.equal(formatStockLabel(state.products[0].stock,"qram"),"-150 qram");
   assert.equal(mergeQueueIntoState(state,"recipe-only").products[0].stock,-150);
 });
+
+test("offline missing recipe ingredients keep a single negative balance",async()=>{
+  const {stockRequirements}=await import("../src/offline/stock.js");
+  const products=[{id:"r",name:"Meal",ingredients:[{name:"Spice",grams:25}]}];
+  const items=[{productId:"r",qty:2},{productId:"r",qty:1}];
+  assert.throws(()=>stockRequirements(products,items));
+  assert.doesNotThrow(()=>stockRequirements(products,items,true,true));
+  assert.equal(products.length,1);
+  const local={id:"missing",clientSaleId:"missing",items};
+  enqueueItem({id:local.id,branchId:"missing",type:"sale",local});
+  const state=mergeQueueIntoState({products},"missing");
+  assert.equal(state.products.length,2);
+  assert.equal(state.products[1].stock,-75);
+  assert.equal(mergeQueueIntoState(state,"missing").products[1].stock,-75);
+});
