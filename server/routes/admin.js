@@ -1269,7 +1269,7 @@ router.patch("/qr-orders/:id", (req, res) => {
   if (!order) return res.status(404).json({ error: "Sipariş bulunamadı" });
 
   try {
-    const updated = updateQrOrderStatus(db, req.params.id, req.body.status, order.branch_id);
+    const updated = updateQrOrderStatus(db, req.params.id, req.body.status, order.branch_id, req.body.paymentType);
     res.json(updated);
   } catch (err) {
     res.status(400).json({ error: err.message });

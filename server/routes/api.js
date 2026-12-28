@@ -1,3 +1,7 @@
+import { adjustDebt, conflict, lockOriginal, recordRefund } from "../utils/ledger.js";
+import { refreshClosedDays } from "../utils/businessDayClose.js";
+import { allocatedLines, validStock, validAmount } from "../../shared/ledger.js";
+import { loadSales } from "../db/index.js";
 import fs from "fs";
 import { cashTendered } from "../../shared/payments.js";
 import { sql as SQL } from "../db/dialect.js";
@@ -225,6 +229,7 @@ router.get("/products/:id", (req, res) => {
 router.post("/products", (req, res) => {
   const db = getDb();
   const p = req.body;
+  if (!validStock(p.stock ?? 0)) return res.status(400).json({error:"Stok düzgün deyil"});
   const id = uid("p");
   const barcode = (p.barcode && String(p.barcode).trim()) || generateProductBarcode(db, req.branchId);
   const stockCode = (p.stockCode && String(p.stockCode).trim()) || generateStockCode(db, req.branchId);
@@ -289,6 +294,7 @@ router.post("/products/:id/image-file", (req, res) => {
 });
 
 router.patch("/products/:id", (req, res) => {
+  if (req.body.stock !== undefined && !validStock(req.body.stock)) return res.status(400).json({error:"Stok düzgün deyil"});
   const db = getDb();
   const existing = db.prepare("SELECT * FROM products WHERE id = ? AND branch_id = ?").get(req.params.id, req.branchId);
   if (!existing) return res.status(404).json({ error: "Not found" });
@@ -421,7 +427,10 @@ router.patch("/customers/:id", (req, res) => {
 });
 
 router.delete("/customers/:id", (req, res) => {
-  getDb().prepare("DELETE FROM customers WHERE id = ? AND branch_id = ?").run(req.params.id, req.branchId);
+  const result = getDb().prepare(`DELETE FROM customers WHERE id=? AND branch_id=? AND COALESCE(debt,0)=0
+    AND NOT EXISTS (SELECT 1 FROM sales WHERE customer_id=?)
+    AND NOT EXISTS (SELECT 1 FROM customer_payments WHERE customer_id=?)`).run(req.params.id,req.branchId,req.params.id,req.params.id);
+  if (!result.changes) conflict("Borc və ya əməliyyat tarixçəsi olan müştəri silinə bilməz");
   res.json({ ok: true });
 });
 
@@ -431,16 +440,21 @@ router.post("/customers/:id/payments", (req, res) => {
   if (!["number","string"].includes(typeof req.body.amount) || !Number.isFinite(amount) || amount <= 0 || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-7) return res.status(400).json({ error: "Məbləğ düzgün deyil" });
   const customer = db.prepare("SELECT * FROM customers WHERE id = ? AND branch_id = ?").get(req.params.id, req.branchId);
   if (!customer) return res.status(404).json({ error: "Not found" });
-  const result = db.prepare("UPDATE customers SET debt = ROUND(debt - ?, 2), last_payment_date = ? WHERE id = ? AND branch_id = ? AND debt >= ?")
-    .run(amount, localDateISO(), req.params.id, req.branchId, amount);
-  if (!result.changes) return res.status(409).json({ error: "Ödəniş qalıq borcdan çoxdur" });
+  db.transaction(()=>{
+    adjustDebt(db,req.branchId,req.params.id,-amount);
+    const now=new Date().toISOString();
+    db.prepare("INSERT INTO customer_payments (id,customer_id,branch_id,amount,created_at) VALUES (?,?,?,?,?)")
+      .run(uid("pay"),req.params.id,req.branchId,amount,now);
+    db.prepare("UPDATE customers SET last_payment_date=? WHERE id=? AND branch_id=?").run(localDateISO(),req.params.id,req.branchId);
+    refreshClosedDays(db,req.branchId,now);
+  })();
   res.json(rowToCustomer(db.prepare("SELECT * FROM customers WHERE id = ? AND branch_id = ?").get(req.params.id, req.branchId)));
 });
 
 // Sales
 router.get("/sales", (req, res) => {
   const db = getDb();
-  let sql = "SELECT id FROM sales WHERE branch_id = ?";
+  let sql = "SELECT * FROM sales WHERE branch_id = ?";
   const params = [req.branchId];
   if (req.query.customerId) {
     sql += " AND customer_id = ?";
@@ -452,8 +466,7 @@ router.get("/sales", (req, res) => {
   }
   sql += " ORDER BY created_at DESC";
   if (req.query.limit) sql += ` LIMIT ${Number(req.query.limit)}`;
-  const ids = db.prepare(sql).all(...params);
-  res.json(ids.map((r) => getSaleWithItems(db, r.id)));
+  res.json(loadSales(db,sql,...params));
 });
 
 router.post("/sales", (req, res) => {
@@ -532,12 +545,12 @@ router.post("/sales", (req, res) => {
     );
 
     const insItem = db.prepare(`
-      INSERT INTO sale_items (id, sale_id, product_id, name, qty, price, discount, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO sale_items (id, sale_id, product_id, name, qty, price, discount, note, unit_cost) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const updStock = db.prepare("UPDATE products SET stock = stock - ? WHERE id = ? AND branch_id = ? AND stock >= ?");
 
     items.forEach((item) => {
-      insItem.run(uid("line"), saleId, item.productId || null, item.name, item.qty, item.price, item.discount || 0, item.note || "");
+      insItem.run(uid("line"), saleId, item.productId || null, item.name, item.qty, item.price, item.discount || 0, item.note || "", item.unitCost);
       if (item.productId && paymentType !== "refund") {
         if (!productUsesRecipe(db, req.branchId, item.productId)) {
           const changed = updStock.run(item.qty, item.productId, req.branchId, item.qty);
@@ -548,12 +561,10 @@ router.post("/sales", (req, res) => {
     });
 
     if (customerId) {
-      if (paymentType === "open") {
-        db.prepare("UPDATE customers SET debt = debt + ?, purchase_count = purchase_count + 1 WHERE id = ? AND branch_id = ?").run(subtotal, customerId, req.branchId);
-      } else {
-        db.prepare("UPDATE customers SET purchase_count = purchase_count + 1 WHERE id = ? AND branch_id = ?").run(customerId, req.branchId);
-      }
+      if (paymentType === "open") adjustDebt(db,req.branchId,customerId,subtotal);
+      db.prepare("UPDATE customers SET purchase_count=purchase_count+1 WHERE id=? AND branch_id=?").run(customerId,req.branchId);
     }
+    refreshClosedDays(db,req.branchId,createdAt.toISOString());
   });
 
   try {
@@ -611,18 +622,20 @@ router.patch("/sales/:id", (req, res) => {
   const parts = resolvePaymentAmounts(newType, total, 0, 0);
 
   const tx = db.transaction(() => {
+    lockOriginal(db,req.branchId,sale);
     if (customerId) {
       if (oldType === "open" && newType !== "open") {
-        db.prepare("UPDATE customers SET debt = CASE WHEN debt < ? THEN 0 ELSE debt - ? END WHERE id = ? AND branch_id = ?").run(total, total, customerId, req.branchId);
+        adjustDebt(db,req.branchId,customerId,-total);
       } else if (oldType !== "open" && newType === "open") {
-        db.prepare("UPDATE customers SET debt = debt + ? WHERE id = ? AND branch_id = ?").run(total, customerId, req.branchId);
+        adjustDebt(db,req.branchId,customerId,total);
       }
     }
     db.prepare(
       `UPDATE sales
-       SET payment_type = ?, cash_amount = ?, pos_amount = ?, payment_method_id = NULL, payment_method_name = NULL
+       SET payment_type = ?, cash_amount = ?, pos_amount = ?, paid_amount = ?, payment_method_id = NULL, payment_method_name = NULL
        WHERE id = ? AND branch_id = ?`
-    ).run(newType, parts.cash, parts.pos, sale.id, req.branchId);
+    ).run(newType, parts.cash, parts.pos, newType==="open"?0:total, sale.id, req.branchId);
+    refreshClosedDays(db,req.branchId,sale.created_at);
   });
 
   try {
@@ -642,10 +655,12 @@ router.delete("/sales/:id", (req, res) => {
 
   const items = db.prepare("SELECT * FROM sale_items WHERE sale_id = ?").all(sale.id);
   const isRefund = sale.payment_type === "refund";
+  if (isRefund && sale.customer_id) conflict("Müştəriyə bağlı qaytarma silinə bilməz");
   const total = Number(sale.total) || 0;
   const customerId = sale.customer_id;
 
   const tx = db.transaction(() => {
+    lockOriginal(db,req.branchId,sale);
     const updStock = db.prepare("UPDATE products SET stock = stock + ? WHERE id = ? AND branch_id = ?");
     const decStock = db.prepare(
       "UPDATE products SET stock = stock - ? WHERE id = ? AND branch_id = ? AND stock >= ?"
@@ -665,7 +680,7 @@ router.delete("/sales/:id", (req, res) => {
 
     if (!isRefund && customerId) {
       if (sale.payment_type === "open") {
-        db.prepare("UPDATE customers SET debt = CASE WHEN debt < ? THEN 0 ELSE debt - ? END WHERE id = ? AND branch_id = ?").run(total, total, customerId, req.branchId);
+        adjustDebt(db,req.branchId,customerId,-total);
       }
       db.prepare("UPDATE customers SET purchase_count = CASE WHEN purchase_count > 0 THEN purchase_count - 1 ELSE 0 END WHERE id = ? AND branch_id = ?").run(
         customerId, req.branchId
@@ -674,6 +689,7 @@ router.delete("/sales/:id", (req, res) => {
 
     db.prepare("DELETE FROM sale_items WHERE sale_id = ?").run(sale.id);
     db.prepare("DELETE FROM sales WHERE id = ? AND branch_id = ?").run(sale.id, req.branchId);
+    refreshClosedDays(db,req.branchId,sale.created_at);
   });
 
   try { tx(); } catch (error) {
@@ -686,37 +702,8 @@ router.delete("/sales/:id", (req, res) => {
 router.post("/refunds", (req, res) => {
   if (rejectStaffSaleManage(req, res)) return;
   const db = getDb();
-  let items;
-  try {
-    items = validateSaleLines(db, req.branchId, req.body.items, { refund: true });
-  } catch (err) {
-    return res.status(400).json({ error: err.message });
-  }
-  const saleId = uid("sale");
-  const code = generateSaleCode();
-  const now = new Date().toISOString();
-  const total = -saleTotals(items).subtotal;
-  const note = String(req.body.note || "İade").slice(0, 2000);
-  const refund = db.transaction(() => {
-    const updStock = db.prepare("UPDATE products SET stock = stock + ? WHERE id = ? AND branch_id = ?");
-    db.prepare(`
-      INSERT INTO sales (id, code, created_at, payment_type, customer_id, staff_name, note, discount, discount_type, paid_amount, total, branch_id)
-      VALUES (?, ?, ?, 'refund', NULL, ?, ?, 0, 'TL', 0, ?, ?)
-    `).run(saleId, code, now, req.user.staffName || req.user.email || "Admin", note, total, req.branchId);
-    const insItem = db.prepare(`
-      INSERT INTO sale_items (id, sale_id, product_id, name, qty, price, discount, note) VALUES (?, ?, ?, ?, ?, ?, 0, ?)
-    `);
-    for (const item of items) {
-      if (!productUsesRecipe(db, req.branchId, item.productId) && !updStock.run(item.qty, item.productId, req.branchId).changes) throw new Error("Product missing");
-      adjustRecipeStock(db, req.branchId, item.productId, item.qty, "restore");
-      insItem.run(uid("line"), saleId, item.productId, item.name, item.qty, -item.price, item.note);
-    }
-  });
-  try { refund(); } catch (error) {
-    if (error.message.startsWith("Stok kifayət deyil")) return res.status(409).json({ error: error.message });
-    throw error;
-  }
-  res.status(201).json(getSaleWithItems(db, saleId));
+  const id=db.transaction(()=>recordRefund(db,req.branchId,req.body,req.user.staffName || req.user.email || "Admin",generateSaleCode()))();
+  res.status(201).json(getSaleWithItems(db,id));
 });
 
 router.get("/cash-register/balance", (req, res) => {
@@ -1092,11 +1079,12 @@ router.get("/income", (req, res) => {
 });
 
 router.post("/income", (req, res) => {
+  if (!validAmount(req.body.amount)) return res.status(400).json({error:"Məbləğ düzgün deyil"});
   const id = uid("inc");
   const { title, amount, typeId, date } = req.body;
   getDb()
     .prepare("INSERT INTO income_entries (id, title, amount, type_id, date, branch_id) VALUES (?, ?, ?, ?, ?, ?)")
-    .run(id, title, Number(amount), typeId, date || new Date().toISOString().slice(0, 10), req.branchId);
+    .run(id, title, Number(amount), typeId, date || localDateISO(), req.branchId);
   res.status(201).json({ id, title, amount: Number(amount), typeId, date });
 });
 
@@ -1127,7 +1115,7 @@ router.post("/expense", (req, res) => {
     }
   }
   const id = uid("exp");
-  const entryDate = date || new Date().toISOString().slice(0, 10);
+  const entryDate = date || localDateISO();
   db.prepare("INSERT INTO expense_entries (id, title, amount, type_id, date, branch_id, client_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .run(id, title, Number(amount), typeId, entryDate, req.branchId, clientId);
   res.status(201).json({ id, title, amount: Number(amount), typeId, date: entryDate, clientId });
@@ -1179,16 +1167,19 @@ router.get("/stock-counts", (req, res) => res.json(getAllState(getDb(), req.bran
 router.post("/stock-counts", (req, res) => {
   const db = getDb();
   const { productId, counted, note } = req.body;
+  if (!validStock(counted)) return res.status(400).json({error:"Sayım düzgün deyil"});
   const product = db.prepare("SELECT * FROM products WHERE id = ? AND branch_id = ?").get(productId, req.branchId);
   if (!product) return res.status(404).json({ error: "Product not found" });
   const id = uid("sc");
-  const date = new Date().toISOString().slice(0, 10);
+  const date = localDateISO();
   const diff = Number(counted) - product.stock;
+  db.transaction(()=>{
   db.prepare(`
     INSERT INTO stock_counts (id, product_id, product_name, previous_stock, counted, difference, note, date, branch_id)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(id, productId, product.name, product.stock, Number(counted), diff, note || "", date, req.branchId);
-  db.prepare("UPDATE products SET stock = ? WHERE id = ? AND branch_id = ?").run(Number(counted), productId, req.branchId);
+  if (!db.prepare("UPDATE products SET stock = ? WHERE id = ? AND branch_id = ? AND stock=?").run(Number(counted), productId, req.branchId,product.stock).changes) conflict("Stok dəyişib. Yeniləyin.");
+  })();
   res.status(201).json({ id, productId, productName: product.name, previous: product.stock, counted: Number(counted), difference: diff, note, date });
 });
 
@@ -1199,10 +1190,11 @@ router.post("/purchase-invoices", (req, res) => {
   const db = getDb();
   const { invoiceNo, firmId, total, date } = req.body;
   const firm = db.prepare("SELECT * FROM firms WHERE id = ? AND branch_id = ?").get(firmId, req.branchId);
+  if (!firm || !validAmount(total)) return res.status(400).json({error:"Firma və məbləği yoxlayın"});
   const id = uid("pi");
   db.prepare(
     "INSERT INTO purchase_invoices (id, invoice_no, firm_id, firm_name, total, date, branch_id) VALUES (?, ?, ?, ?, ?, ?, ?)"
-  ).run(id, invoiceNo, firmId, firm?.name || "", Number(total), date || new Date().toISOString().slice(0, 10), req.branchId);
+  ).run(id, invoiceNo, firmId, firm?.name || "", Number(total), date || localDateISO(), req.branchId);
   res.status(201).json({ id, invoiceNo, firmId, firmName: firm?.name, total: Number(total), date });
 });
 
@@ -1212,7 +1204,7 @@ router.get("/refund-requests", (req, res) => res.json(getAllState(getDb(), req.b
 router.post("/refund-requests", (req, res) => {
   const id = uid("rr");
   const { productName, reason } = req.body;
-  const date = new Date().toISOString().slice(0, 10);
+  const date = localDateISO();
   getDb()
     .prepare("INSERT INTO refund_requests (id, product_name, reason, status, date, branch_id) VALUES (?, ?, ?, 'pending', ?, ?)")
     .run(id, productName, reason, date, req.branchId);
@@ -1302,7 +1294,7 @@ router.get("/e-invoices", (req, res) => {
 router.post("/e-invoices", (req, res) => {
   const id = uid("ei");
   const { direction, invoiceNo, customerName, total } = req.body;
-  const date = new Date().toISOString().slice(0, 10);
+  const date = localDateISO();
   getDb()
     .prepare(
       "INSERT INTO e_invoices (id, direction, invoice_no, customer_name, total, status, date, branch_id) VALUES (?, ?, ?, ?, ?, 'sent', ?, ?)"
@@ -1345,16 +1337,14 @@ router.get("/reports/historical", (req, res) => {
 
 router.get("/reports/products", (req, res) => {
   const db = getDb();
-  const sales = db
-    .prepare("SELECT id FROM sales WHERE branch_id = ? AND payment_type != 'refund'")
-    .all(req.branchId);
-  const map = {};
-  sales.forEach(({ id }) => {
-    getSaleWithItems(db, id).items.forEach((item) => {
+  const sales = loadSales(db,"SELECT * FROM sales WHERE branch_id=?",req.branchId);
+  const map = Object.create(null);
+  sales.forEach(sale=>{
+    allocatedLines(sale).forEach(item=>{
       const key = item.productId || item.name;
-      if (!map[key]) map[key] = { id: key, name: item.name, qty: 0, total: 0 };
-      map[key].qty += item.qty;
-      map[key].total += item.qty * item.price;
+      if (!map[key]) map[key] = { id:key,name:item.name,qty:0,total:0 };
+      map[key].qty+=item.signedQty;
+      map[key].total+=item.amount;
     });
   });
   res.json(Object.values(map).sort((a, b) => b.total - a.total));
@@ -1364,15 +1354,13 @@ router.get("/reports/groups", (req, res) => {
   const state = getAllState(getDb(), req.branchId);
   const groupMap = Object.fromEntries(state.groups.map((g) => [g.id, g.name]));
   const map = {};
-  state.sales
-    .filter((s) => s.paymentType !== "refund")
-    .forEach((sale) => {
-      sale.items.forEach((item) => {
+  state.sales.forEach((sale) => {
+      allocatedLines(sale).forEach((item) => {
         const product = state.products.find((p) => p.id === item.productId);
         const group = groupMap[product?.groupId] || "Diğer";
         if (!map[group]) map[group] = { id: group, group, qty: 0, total: 0 };
-        map[group].qty += item.qty;
-        map[group].total += item.qty * item.price;
+        map[group].qty += item.signedQty;
+        map[group].total += item.amount;
       });
     });
   res.json(Object.values(map).sort((a, b) => b.total - a.total));
@@ -1381,11 +1369,10 @@ router.get("/reports/groups", (req, res) => {
 router.get("/reports/stock", (req, res) => {
   const db = getDb();
   const sold = {};
-  db.prepare("SELECT id FROM sales WHERE branch_id = ?").all(req.branchId).forEach(({ id }) => {
-    getSaleWithItems(db, id).items.forEach((item) => {
-      if (item.productId) sold[item.productId] = (sold[item.productId] || 0) + item.qty;
-    });
-  });
+  for(const row of db.prepare(`SELECT i.product_id, SUM(CASE WHEN s.payment_type='refund' THEN -i.qty ELSE i.qty END) AS qty
+    FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE s.branch_id=? GROUP BY i.product_id`).all(req.branchId)) {
+    sold[row.product_id]=row.qty;
+  }
   res.json(
     getAllState(db, req.branchId).products.map((p) => ({
       id: p.id,
@@ -1412,7 +1399,7 @@ router.get("/qr-orders", (req, res) => {
 
 router.patch("/qr-orders/:id", (req, res) => {
   try {
-    const updated = updateQrOrderStatus(getDb(), req.params.id, req.body.status, req.branchId);
+    const updated = updateQrOrderStatus(getDb(), req.params.id, req.body.status, req.branchId, req.body.paymentType);
     if (!updated) return res.status(404).json({ error: "Sipariş bulunamadı" });
     res.json(updated);
   } catch (err) {

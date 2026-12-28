@@ -60,6 +60,7 @@ app.use("/api/admin", authMiddleware, adminRoutes);
 app.use("/api", authMiddleware, apiRoutes);
 
 app.use("/api", (err, _req, res, _next) => {
+  if (err.status === 409) return res.status(409).json({error:err.message});
   console.error("[API]", err);
   const status = [400, 413].includes(err.status) ? err.status : 500;
   res.status(status).json({ error: "Request could not be processed" });

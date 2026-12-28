@@ -1,4 +1,4 @@
-import { getBranchBusinessHours, getBusinessWindowForDate, isTimestampInWindow } from "./businessHours.js";
+import { localDateISO, getBranchBusinessHours, getBusinessWindowForDate, isTimestampInWindow } from "./businessHours.js";
 import { computeCashRegisterBalance } from "./cashRegister.js";
 import { getSalePaymentParts, groupOtherPaymentTotals } from "./salePayments.js";
 import { uid } from "../db/index.js";
@@ -14,8 +14,8 @@ function sumSalesInWindow(db, branchId, window) {
   return {
     saleCount: nonRefund.length,
     totalSales: nonRefund.reduce((sum, s) => sum + Number(s.total || 0), 0),
-    cashTotal: nonRefund.reduce((sum, s) => sum + getSalePaymentParts(s).cash, 0),
-    posTotal: nonRefund.reduce((sum, s) => sum + getSalePaymentParts(s).pos, 0),
+    cashTotal: inWindow.reduce((sum, s) => sum + getSalePaymentParts(s).cash, 0),
+    posTotal: inWindow.reduce((sum, s) => sum + getSalePaymentParts(s).pos, 0),
     openTotal: nonRefund.filter((s) => s.payment_type === "open").reduce((sum, s) => sum + Number(s.total || 0), 0),
     partialTotal: nonRefund.filter((s) => s.payment_type === "partial").reduce((sum, s) => sum + Number(s.total || 0), 0),
     otherTotal: nonRefund.filter((s) => s.payment_type === "other").reduce((sum, s) => sum + Number(s.total || 0), 0),
@@ -35,17 +35,43 @@ export function closeBusinessDayForBranch(db, branchId, businessDate, closedAtIS
 
   const { openTime, closeTime } = getBranchBusinessHours(branch);
   const window = getBusinessWindowForDate(businessDate, openTime, closeTime);
+  const {cash,stats}=calculate(db,branchId,window);
+  return storeClose(db,branch,window,closedAtISO,cash,stats);
+}
+
+function calculate(db,branchId,window) {
   const cash = computeCashRegisterBalance(db, branchId, window, { ignoreClose: false });
   const sales = sumSalesInWindow(db, branchId, window);
 
   const stats = {
     ...sales,
+    receivedPayments: cash.receivedPayments,
     expenses: cash.expenses,
     withdrawals: cash.withdrawals,
     closingCash: cash.balance,
     cashSales: cash.cashSales,
   };
 
+  return {cash,stats};
+}
+
+export function refreshClosedDays(db,branchId,timestamp) {
+  const date=new Date(timestamp);
+  const day=localDateISO(date);
+  date.setDate(date.getDate()-1);
+  const reports=db.prepare("SELECT * FROM business_day_reports WHERE branch_id=? AND business_date IN (?,?)"+(db.dialect==="mysql"?" FOR UPDATE":"")).all(branchId,day,localDateISO(date));
+  for(const report of reports){
+    const window=getBusinessWindowForDate(report.business_date,report.open_time,report.close_time);
+    if(timestamp.length===10 ? day!==report.business_date : !isTimestampInWindow(timestamp,window)) continue;
+    const {cash,stats}=calculate(db,branchId,window);
+    db.prepare("UPDATE business_day_reports SET closing_cash=?, stats_json=? WHERE id=? AND branch_id=?")
+      .run(cash.balance,JSON.stringify(stats),report.id,branchId);
+  }
+}
+
+function storeClose(db,branch,window,closedAtISO,cash,stats) {
+  const branchId=branch.id;
+  const {businessDate,openTime,closeTime}=window;
   const id = uid("bday");
   const now = closedAtISO || new Date().toISOString();
   db.prepare(

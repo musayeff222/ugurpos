@@ -271,10 +271,28 @@ export function rowToCustomer(row) {
 export function getSaleWithItems(database, saleId) {
   const sale = database.prepare("SELECT * FROM sales WHERE id = ?").get(saleId);
   if (!sale) return null;
-  const items = database.prepare("SELECT * FROM sale_items WHERE sale_id = ?").all(saleId);
+  return saleView(sale,database.prepare("SELECT * FROM sale_items WHERE sale_id = ?").all(saleId));
+}
+
+export function loadSales(database, sql, ...params) {
+  const rows = database.prepare(sql).all(...params);
+  const grouped = new Map();
+  for (let offset=0; offset<rows.length; offset+=500) {
+    const ids = rows.slice(offset,offset+500).map(r=>r.id);
+    const items = database.prepare(`SELECT * FROM sale_items WHERE sale_id IN (${ids.map(()=>"?").join(",")}) ORDER BY sale_id,id`).all(...ids);
+    for (const item of items) {
+      if (!grouped.has(item.sale_id)) grouped.set(item.sale_id, []);
+      grouped.get(item.sale_id).push(item);
+    }
+  }
+  return rows.map(row=>saleView(row,grouped.get(row.id)||[]));
+}
+
+function saleView(sale,items) {
   return {
     id: sale.id,
     code: sale.code,
+    originalSaleId: sale.original_sale_id || null,
     createdAt: sale.created_at,
     paymentType: sale.payment_type,
     customerId: sale.customer_id,
@@ -292,6 +310,8 @@ export function getSaleWithItems(database, saleId) {
     items: items.map((i) => ({
       id: i.id,
       productId: i.product_id,
+      originalLineId: i.original_line_id || null,
+      unitCost: i.unit_cost ?? null,
       name: i.name,
       qty: i.qty,
       price: i.price,
@@ -407,10 +427,9 @@ export function getAllState(database, branchId) {
     .prepare("SELECT * FROM customers WHERE branch_id = ? ORDER BY name")
     .all(branchId)
     .map(rowToCustomer);
-  const sales = database
-    .prepare("SELECT id FROM sales WHERE branch_id = ? ORDER BY created_at DESC")
-    .all(branchId)
-    .map((r) => getSaleWithItems(database, r.id));
+  const sales=loadSales(database,"SELECT * FROM sales WHERE branch_id = ? ORDER BY created_at DESC",branchId);
+  const customerPayments=database.prepare("SELECT * FROM customer_payments WHERE branch_id=?").all(branchId)
+    .map(r=>({id:r.id,customerId:r.customer_id,amount:Number(r.amount),createdAt:r.created_at}));
   const groups = database
     .prepare("SELECT * FROM `groups` WHERE branch_id = ? ORDER BY name")
     .all(branchId)
@@ -614,6 +633,7 @@ export function getAllState(database, branchId) {
   return {
     products,
     customers,
+    customerPayments,
     sales,
     groups,
     firms,

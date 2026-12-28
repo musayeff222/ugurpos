@@ -4,11 +4,14 @@ export function useMysql() {
 
 export const sql = {
   date(col) {
-    // ISO '2026-09-11T17:47:00.000Z' makes MySQL DATE() NULL; LEFT/substr always yield YYYY-MM-DD.
-    return useMysql() ? `LEFT(${col}, 10)` : `substr(${col}, 1, 10)`;
+    if (col === "date") return useMysql() ? "LEFT(date, 10)" : "substr(date, 1, 10)";
+    // UTC ISO timestamps belong to the Baku calendar. Plain local dates stay unchanged.
+    return useMysql()
+      ? `CASE WHEN RIGHT(${col},1)='Z' THEN DATE(DATE_ADD(STR_TO_DATE(LEFT(${col},19),'%Y-%m-%dT%H:%i:%s'), INTERVAL 4 HOUR)) ELSE LEFT(${col},10) END`
+      : `CASE WHEN substr(${col},-1)='Z' THEN date(${col},'+4 hours') ELSE substr(${col},1,10) END`;
   },
   month(col) {
-    return useMysql() ? `LEFT(${col}, 7)` : `substr(${col}, 1, 7)`;
+    return `substr(${this.date(col)},1,7)`;
   },
   now() {
     return useMysql() ? "NOW()" : "datetime('now')";

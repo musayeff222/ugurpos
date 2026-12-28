@@ -97,8 +97,10 @@ test("invalid cash and split payments leave stock unchanged",async()=>{
   }
   assert.equal(stock(),before);
 });
+let receipt;
 test("refunds only by manager; rollback and balance",async()=>{
-  const body={items:[{productId:product,qty:1,price:2}]};
+  const source=(await request("/sales",{token:admin})).data.find(s=>s.clientSaleId==="test-sale-12345");
+  const body=receipt={saleId:source.id,items:[{lineId:source.items[0].id,qty:1}]};
   assert.equal((await request("/refunds",{token:staff,body})).status,403);
   assert.equal((await request("/refunds",{token:admin,body})).status,201);
   assert.equal(db.prepare("SELECT stock FROM products WHERE id=?").get(product).stock,7);
@@ -167,6 +169,18 @@ test("QR menu preserves branch settings and uses server catalog prices",async()=
   assert.equal((await setStatus("accepted")).status,400);
   assert.equal((await request("/public/orders/"+order.data.id,{headers:{"X-Ugurpos-Device":body.deviceId}})).status,200);
   assert.equal((await request("/public/orders/"+order.data.id,{headers:{"X-Ugurpos-Device":"dev_test_other"}})).status,404);
+  db.prepare("UPDATE products SET stock=500,unit='qram',price1=12 WHERE id=?").run(item.id);
+  const gram=await request("/public/menu/branches/"+salesBranch+"/orders",{body:{...body,items:[{productId:item.id,qty:250}]}});
+  assert.equal(gram.data.total,3);
+  const status=(status,paymentType)=>request("/admin/qr-orders/"+gram.data.id,{method:"PATCH",body:{status,paymentType},token:admin});
+  assert.equal((await status("accepted")).status,200);
+  assert.equal(stock(),250);
+  assert.equal((await status("completed")).status,400);
+  for(let i=0;i<2;i++)assert.equal((await status("completed","pos")).status,200);
+  assert.equal(stock(),250);
+  const ledger=db.prepare("SELECT * FROM sales WHERE branch_id=? AND note=?").all(salesBranch,"QR "+gram.data.id);
+  assert.equal(ledger.length,1);
+  assert.equal(ledger[0].pos_amount,3);
   assert.equal((await request(patch,{token:admin,method:"PATCH",body:{menuEnabled:false}})).status,200);
   assert.equal((await request("/admin/qr-menu",{token:admin,method:"PATCH",body:{menuEnabled:true,menuTitle:"Test menu"}})).status,200);
   assert.equal((await request("/public/menu/branches/"+salesBranch)).status,404);
@@ -212,7 +226,7 @@ test("250 grams at 12 per kg returns exactly 3 and restores 250 grams",async()=>
   const sale=await request("/sales",{token:admin,body:{...body,paymentType:"cash",paidAmount:3}});
   assert.equal(sale.status,201,JSON.stringify(sale.data));
   assert.equal(Number(sale.data.total),3);
-  const refund=await request("/refunds",{token:admin,body});
+  const refund=await request("/refunds",{token:admin,body:{saleId:sale.data.id,items:[{lineId:sale.data.items[0].id,qty:250}]}});
   assert.equal(refund.status,201);
   assert.equal(Number(refund.data.total),-3);
   assert.equal(Number(db.prepare("SELECT stock FROM products WHERE id=?").get(id).stock),500);
@@ -227,7 +241,7 @@ test("failed refund line rolls back the sale and restored stock",async()=>{
     return original.call(this,sql);
   };
   try {
-    const result=await request("/refunds",{token:admin,body:{items:[{productId:product,qty:1,price:2}]}});
+    const result=await request("/refunds",{token:admin,body:receipt});
     assert.equal(result.status,500);
     assert.deepEqual([stock(),count()],before);
   } finally { db.prepare=original; }
@@ -258,4 +272,77 @@ test("retired branch kinds cannot be created or used as sales branches",async()=
   assert.equal((await request("/state",{token:auth.data.token})).status,401);
   assert.ok(!(await request("/admin/branches",{token:admin})).data.some(b=>b.id===id));
   assert.equal(db.prepare("SELECT kind FROM branches WHERE id=?").get(id).kind,"production");
+});
+
+const post=(path,body)=>request(path,{token:admin,body});
+const createItem=async()=> (await post("/products",{name:"Ledger",stock:20,price1:10,price2:10,buyPrice:3,unit:"Adet"})).data.id;
+const saleBody=id=>({items:[{productId:id,qty:1,price:10}],paymentType:"cash",paidAmount:10});
+const returnLine=(sale,qty)=>post("/refunds",{saleId:sale.id,items:[{lineId:sale.items[0].id,qty,price:123}]});
+async function balanceReader(){
+  const {computeCashRegisterBalance}=await import("../server/utils/cashRegister.js");
+  const {getBusinessWindowForDate,localDateISO}=await import("../server/utils/businessHours.js");
+  return ()=>computeCashRegisterBalance(db,branch,getBusinessWindowForDate(localDateISO(),"00:00","23:59")).balance;
+}
+test("receipt prices, repeat returns, stock, cash and card reconcile",async()=>{
+  const id=await createItem(),balance=await balanceReader();
+  const initial=balance();
+  const sale=(await post("/sales",{...saleBody(id),discount:20,discountType:"Yüzde"})).data;
+  assert.equal(balance(),initial+8);
+  assert.equal(sale.items[0].unitCost,3);
+  db.prepare("UPDATE products SET price1=15 WHERE id=?").run(id);
+  assert.equal((await returnLine(sale,1)).data.total,-8);
+  assert.equal((await returnLine(sale,1)).status,409);
+  assert.equal((await post("/refunds",{items:sale.items})).status,409);
+  assert.equal((await request("/sales/"+sale.id,{token:admin,method:"DELETE"})).status,409);
+  assert.equal(balance(),initial);
+  assert.equal(db.prepare("SELECT stock FROM products WHERE id=?").get(id).stock,20);
+  const split=(await post("/sales",{...saleBody(id),paymentType:"partial",cashAmount:3,posAmount:7})).data;
+  const part=(await returnLine(split,0.5)).data;
+  assert.equal(part.cashAmount,-1.5);
+  assert.equal(part.posAmount,-3.5);
+  assert.equal((await returnLine(split,0.6)).status,409);
+  assert.equal((await returnLine(split,0.5)).status,201);
+  assert.equal(balance(),initial);
+});
+test("debt ceiling, settled sale protection, cash collection and payment edit",async()=>{
+  const id=await createItem(),balance=await balanceReader();
+  const customer=(await post("/customers",{name:"Credit",creditLimit:10})).data;
+  const body={...saleBody(id),paymentType:"open",customerId:customer.id};
+  const sale=(await post("/sales",body)).data;
+  assert.equal((await post("/sales",body)).status,409);
+  assert.equal((await request("/customers/"+customer.id,{token:admin,method:"DELETE"})).status,409);
+  const initial=balance();
+  assert.equal((await post("/customers/"+customer.id+"/payments",{amount:4})).data.debt,6);
+  assert.equal(balance(),initial+4);
+  assert.equal((await request("/sales/"+sale.id,{token:admin,method:"DELETE"})).status,409);
+  const second=(await post("/customers",{name:"Edit",creditLimit:15})).data;
+  const open=(await post("/sales",{...body,customerId:second.id})).data;
+  const edited=await request("/sales/"+open.id,{token:admin,method:"PATCH",body:{paymentType:"cash"}});
+  assert.equal(edited.data.paidAmount,10);
+  assert.equal(edited.data.cashAmount,10);
+});
+test("invalid stock, income and invoice are refused before writing",async()=>{
+  const id=await createItem();
+  for(const n of [-1,"bad",null]){
+    assert.equal((await post("/stock-counts",{productId:id,counted:n})).status,400);
+    assert.equal((await post("/income",{title:"invalid",amount:n})).status,400);
+    assert.equal((await post("/purchase-invoices",{invoiceNo:"x",total:n,firmId:"missing"})).status,400);
+  }
+  assert.equal(db.prepare("SELECT stock FROM products WHERE id=?").get(id).stock,20);
+});
+test("Baku calendar and late offline sale update original closing report once",async()=>{
+  const {closeBusinessDayForBranch}=await import("../server/utils/businessDayClose.js");
+  const {getBusinessWindowForDate,isTimestampInWindow}=await import("../server/utils/businessHours.js");
+  const day="2022-04-19",yesterday="2022-04-18",boundary=day+"T05:00:35.000Z";
+  assert.equal(isTimestampInWindow(boundary,getBusinessWindowForDate(yesterday,"09:00","09:00")),false);
+  assert.equal(isTimestampInWindow(boundary,getBusinessWindowForDate(day,"09:00","09:00")),true);
+  const id=await createItem();
+  const night=(await post("/sales",{...saleBody(id),createdAt:yesterday+"T21:30:00Z"})).data;
+  assert.ok((await request("/sales?date="+day,{token:admin})).data.some(s=>s.id===night.id));
+  db.prepare("UPDATE branches SET business_open_time='09:00',business_close_time='17:00' WHERE id=?").run(branch);
+  const close=closeBusinessDayForBranch(db,branch,day);
+  const late={...saleBody(id),createdAt:day+"T08:00:00Z",clientSaleId:"test-late-12345"};
+  assert.equal((await post("/sales",late)).status,201);
+  assert.equal((await post("/sales",late)).status,200);
+  assert.equal(db.prepare("SELECT closing_cash FROM business_day_reports WHERE id=?").get(close.id).closing_cash,10);
 });

@@ -81,7 +81,7 @@ export function isTimestampInReportRange(createdAt, startDate, endDate, startTim
   const ts = toLocalMs(local.date, local.time);
   const start = toLocalMs(startDate, startTime);
   const end = toLocalMs(endDate, endTime);
-  return ts >= start && ts <= end;
+  return ts >= start && (ts < end || (endTime === "23:59" && startTime !== endTime && ts === end));
 }
 
 export function formatReportRangeLabel(range) {

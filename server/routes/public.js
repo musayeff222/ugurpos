@@ -1,3 +1,4 @@
+import { pricePerUnit, cents } from "../../shared/ledger.js";
 import { Router } from "express";
 import { getDb, uid, rowToProduct } from "../db/index.js";
 import {
@@ -185,7 +186,7 @@ function createOrder(db, res, firmRow, branchId, body) {
     if (!product) return res.status(400).json({ error: "Geçersiz ürün" });
     const qty = Number(line.qty);
     if (!Number.isFinite(qty) || qty < 1 || qty > 1000) return res.status(400).json({ error: "Miqdar düzgün deyil" });
-    const price = Number(product.price1) || 0;
+    const price = pricePerUnit(product.price1,product.unit);
     total += qty * price;
     lineItems.push({
       id: uid("qoi"),
@@ -209,7 +210,7 @@ function createOrder(db, res, firmRow, branchId, body) {
       customerPhone?.trim() || "",
       address,
       orderNote,
-      total,
+      cents(total)/100,
       safeDeviceId
     );
 

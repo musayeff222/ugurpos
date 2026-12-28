@@ -17,7 +17,7 @@ export function validateSaleLines(db, branchId, lines, { refund = false } = {}) 
     if (!line || typeof line !== "object") throw new Error("Məhsul düzgün deyil");
     const qty = finiteNumber(line.qty, "Miqdar", { min: 0.000001 });
     let price = finiteNumber(line.price, "Qiymət");
-    let name;
+    let name, unitCost=0;
     if (line.productId) {
       const p = lookup.get(line.productId, branchId);
       if (!p) throw new Error("Məhsul bu filialda aktiv deyil");
@@ -28,13 +28,14 @@ export function validateSaleLines(db, branchId, lines, { refund = false } = {}) 
       }
       price = allowed.find(v => Math.abs(price - v) < 0.000001);
       name = p.name;
+      unitCost = Number(p.buy_price || 0) / factor;
     } else {
       if (refund) throw new Error("Qaytarılma üçün məhsul seçilməlidir");
       name = "Muhtelif Tutar";
       if (qty !== 1) throw new Error("Sərbəst məbləğin miqdarı 1 olmalıdır");
     }
     const discount = refund ? 0 : finiteNumber(line.discount ?? 0, "Endirim", { max: qty * price });
-    return { productId: line.productId || null, qty, price, name, discount, note: String(line.note || "").slice(0, 2000) };
+    return { unitCost, productId: line.productId || null, qty, price, name, discount, note: String(line.note || "").slice(0, 2000) };
   });
 }
 export function saleTotals(items, discount = 0, discountType = "AZN") {

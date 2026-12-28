@@ -1,3 +1,4 @@
+import { finishOrder } from "./ledger.js";
 import { productUsesRecipe, adjustRecipeStock } from "./ingredientStock.js";
 import { rowToQrOrder } from "./qrMenu.js";
 import { sql as SQL } from "../db/dialect.js";
@@ -90,7 +91,7 @@ export function listQrOrdersByDevice(db, deviceId, limit = 30) {
 
 const ALLOWED_STATUS = new Set(["pending", "accepted", "rejected", "completed"]);
 
-export function updateQrOrderStatus(db, orderId, status, branchId = null) {
+export function updateQrOrderStatus(db, orderId, status, branchId = null, paymentType) {
   if (!ALLOWED_STATUS.has(status)) {
     throw new Error("Geçersiz sipariş durumu");
   }
@@ -110,6 +111,7 @@ export function updateQrOrderStatus(db, orderId, status, branchId = null) {
       throw new Error("Sipariş durumu değişti");
     }
     const items = db.prepare("SELECT * FROM qr_order_items WHERE order_id = ?").all(orderId);
+    if (status === "completed") finishOrder(db,existing,items,paymentType);
     if (status === "accepted") {
       const updStock = db.prepare(
         "UPDATE products SET stock = stock - ? WHERE id = ? AND branch_id = ? AND stock >= ?"

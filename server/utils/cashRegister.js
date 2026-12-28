@@ -5,7 +5,7 @@ import { getSalePaymentParts } from "./salePayments.js";
 export function sumCashSalesInWindow(db, branchId, window, options = {}) {
   const sales = db
     .prepare(
-      `SELECT created_at, payment_type, total, cash_amount, pos_amount FROM sales WHERE branch_id = ? AND payment_type != 'refund' ORDER BY created_at`
+      `SELECT created_at, payment_type, total, cash_amount, pos_amount FROM sales WHERE branch_id = ?`
     )
     .all(branchId);
   return sales
@@ -37,9 +37,13 @@ export function computeCashRegisterBalance(db, branchId, window, options = {}) {
   const cashSales = sumCashSalesInWindow(db, branchId, window, windowOptions);
   const expenses = sumExpensesForBusinessDate(db, branchId, window.businessDate);
   const withdrawals = sumWithdrawalsInWindow(db, branchId, window, windowOptions);
-  const balance = cashSales - expenses - withdrawals;
+  const receivedPayments = db.prepare("SELECT created_at,amount FROM customer_payments WHERE branch_id=?").all(branchId)
+    .filter(row=>isTimestampInWindow(row.created_at,window,windowOptions))
+    .reduce((sum,row)=>sum+Number(row.amount),0);
+  const balance = Math.round((cashSales + receivedPayments - expenses - withdrawals)*100)/100;
   return {
     cashSales,
+    receivedPayments,
     expenses,
     withdrawals,
     balance,

@@ -4,6 +4,7 @@ export function getSalePaymentParts(sale) {
   const cashStored = Number(sale?.cashAmount ?? sale?.cash_amount);
   const posStored = Number(sale?.posAmount ?? sale?.pos_amount);
 
+  if (type === "refund") return { cash: cashStored || 0, pos: posStored || 0 };
   if (type === "partial" || (cashStored > 0 && posStored > 0)) {
     return { cash: cashStored, pos: posStored };
   }
