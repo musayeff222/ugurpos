@@ -33,6 +33,10 @@ export default function MainLayout() {
 
   if (!isAuthenticated) {
     const path = sessionStorage.getItem("ugurpos_login_path");
+    // A first visit to the public domain opens the storefront. Keep staff entry points intact.
+    if (location.pathname === "/" && !path && !window.ugurpos?.isDesktop && !window.location.hostname.startsWith("login.")) {
+      return <Navigate to={"/m" + location.search + location.hash} replace />;
+    }
     const login = ["/login/sube", "/login/kasiyer", "/login/persenol", "/login/admin"].includes(path) ? path : "/login/sube";
     return <Navigate to={login} replace state={{ from: location }} />;
   }

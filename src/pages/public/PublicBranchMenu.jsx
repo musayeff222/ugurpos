@@ -1,7 +1,7 @@
 import { refreshCartPrices } from "../../utils/qrMenuStorage";
 import { isGram,pricePerUnit } from "../../../shared/ledger.js";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import PublicQrShell from "../../components/public/PublicQrShell";
 import OsesSingleProduct from "../../components/oses-site/OsesSingleProduct";
 import { useLocale } from "../../context/LocaleContext";
@@ -18,7 +18,8 @@ export default function PublicBranchMenu() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [activeGroup, setActiveGroup] = useState("all");
-  const [search, setSearch] = useState("");
+  const location = useLocation();
+  const [search, setSearch] = useState(location.state?.productName || "");
   const [cart, setCart] = useState(() => loadBranchCart(branchId));
 
   useEffect(() => {

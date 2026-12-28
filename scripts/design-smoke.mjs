@@ -109,6 +109,20 @@ try {
     }
     await context.close();
     const login = await contextFor(null,width);
+    const home = await visit(login,"/",".ih-hero","storefront-"+width);
+    await home.locator(".ih-lang select").selectOption("tr");
+    assert.match(await home.locator(".ih h1").innerText(),/İstanbul lezzeti/);
+    await home.locator(".ih-lang select").selectOption("az");
+    assert.ok(await home.locator(".ih-bar, .ih-actions, .ih-grid").evaluateAll(
+      rows=>rows.every(row=>row.scrollWidth<=row.clientWidth+1)
+    ));
+    if (width<600) {
+      await home.locator(".ih-toggle").click();
+      await home.locator('#ih-nav a[href="#subeler"]').click();
+      await home.locator(".ih-search input").fill("Xırdalan");
+      assert.equal(await home.locator(".ih-toggle").getAttribute("aria-expanded"),"false");
+    }
+    await home.close();
     const loginPage = await visit(login,"/login/admin",".crm-login","login-"+width);
     await toggle(loginPage,"login-"+width);
     await login.close();
@@ -120,7 +134,7 @@ try {
       await ctx.close();
     }
   }
-  console.log("Design smoke passed: 27 responsive route checks and classic/modern persistence.");
+  console.log("Design smoke passed: responsive route checks, guest storefront and classic/modern persistence.");
 } finally {
   await browser?.close();
   await new Promise(resolve=>server.close(resolve));
