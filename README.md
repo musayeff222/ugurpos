@@ -10,6 +10,7 @@ React + Express + MySQL/SQLite POS for İstanbul Çiğköfte. Includes branch sa
 ## Production release checklist — do not deploy automatically
 - Back up MySQL, persistent uploads and Windows pending transactions. Export/retain any unsynced transactions from the old desktop release **before** updating.
 - Test this branch against an isolated copy of the MySQL schema/data and test Windows installers. No production data is changed by the automated tests.
+- On Hostinger hbuilds releases, if the environment signing key is missing or invalid, a random server key is created once in the private domain directory .ugurpos-private/jwt.key (0600). Keep this outside web roots and preserve it across deployments. A valid JWT_SECRET always takes precedence.
 - Set a fresh random `JWT_SECRET` (at least 32 characters, not committed; e.g. use a password manager or `openssl rand -hex 32`). Rotation signs everyone out; old offline tokens must be renewed. Configure `TRUST_PROXY_HOPS` for your actual reverse proxy.
 - Set real MySQL credentials in the hosting environment. SQLite in production requires an explicitly persistent `DATA_DIR`; Vercel needs MySQL.
 - The old built-in weak admin/branch passwords are blocked in production. If a real account still uses one, reset it before rollout with `node scripts/reset-password.mjs admin|branch ACCOUNT_EMAIL` while securely supplying `RESET_ACCOUNT_PASSWORD` in its environment; then remove the temporary env variable. New empty DB requires `BOOTSTRAP_ADMIN_PASSWORD`; no recovery admin will be silently created.

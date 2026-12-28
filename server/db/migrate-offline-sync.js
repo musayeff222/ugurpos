@@ -26,7 +26,7 @@ export function migrateOfflineSync(db) {
     ["idx_sales_branch_time","sales","branch_id, created_at"],
     ["idx_refund_source","sales","original_sale_id"],
     ["idx_refund_line","sale_items","original_line_id"],
-    ["idx_sale_item_lookup","sale_items","sale_id"],
+    ...(mysql ? [] : [["idx_sale_item_lookup","sale_items","sale_id"]]),
   ]) {
     if (mysql && db.prepare("SELECT INDEX_NAME FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name=? AND index_name=?").get(table,name)) continue;
     db.exec(`CREATE INDEX ${mysql ? "" : "IF NOT EXISTS "}${name} ON ${table} (${columns})`);
