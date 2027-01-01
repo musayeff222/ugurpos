@@ -1,12 +1,13 @@
+import { useBusinessDay } from "../../hooks/useBusinessDay";
 import { allocatedLines, pricePerUnit } from "../../../shared/ledger.js";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useStore } from "../../store/StoreContext";
 import Modal from "../../components/ui/Modal";
 import { formatDateTime, formatMoney } from "../../utils/format";
 import {
-  getActiveBusinessWindow,
+  shiftDateISO,
   getInclusiveReportRangeForBusinessDate,
   isTimestampInReportRange,
   formatReportRangeLabel,
@@ -31,13 +32,6 @@ function paymentLabel(type, sale) {
   return salePaymentLabel(type, sale);
 }
 
-function buildDefaultApplied(branchSettings) {
-  const open = branchSettings?.businessOpenTime || "08:00";
-  const close = branchSettings?.businessCloseTime || "17:00";
-  const window = getActiveBusinessWindow(open, close);
-  return getInclusiveReportRangeForBusinessDate(window.businessDate, open, close);
-}
-
 function ReportSummaryGrid({ cards }) {
   return (
     <div className="report-summary__grid">
@@ -59,7 +53,9 @@ export default function DailyReport() {
   const canManageSales = !isStaffUser;
   const branchOpen = state.branchSettings?.businessOpenTime || "08:00";
   const branchClose = state.branchSettings?.businessCloseTime || "17:00";
-  const defaultApplied = buildDefaultApplied(state.branchSettings);
+  const day = useBusinessDay(state.branchSettings);
+  const defaultApplied = getInclusiveReportRangeForBusinessDate(day.businessDate,branchOpen,branchClose);
+  const [custom,setCustom] = useState(false);
   const [startBusinessDate, setStartBusinessDate] = useState(defaultApplied.businessDate);
   const [endBusinessDate, setEndBusinessDate] = useState(defaultApplied.businessDate);
   const [startTime, setStartTime] = useState(defaultApplied.startTime);
@@ -72,9 +68,20 @@ export default function DailyReport() {
   const [actionMessage, setActionMessage] = useState("");
   const [applied, setApplied] = useState(defaultApplied);
 
+  useEffect(()=>{
+    if(custom) return;
+    setStartBusinessDate(day.businessDate);
+    setEndBusinessDate(day.businessDate);
+    setStartTime(day.openTime);
+    setEndTime(day.closeTime);
+    setApplied(getInclusiveReportRangeForBusinessDate(day.businessDate,day.openTime,day.closeTime));
+    setPage(1);
+  },[day,custom]);
+
   const syncRangeFromBusinessDates = (startDay, endDay, times = {}) => {
     const startRange = getInclusiveReportRangeForBusinessDate(startDay, branchOpen, branchClose);
     const endRange = getInclusiveReportRangeForBusinessDate(endDay, branchOpen, branchClose);
+    setCustom(true);
     setStartBusinessDate(startDay);
     setEndBusinessDate(endDay);
     setStartTime(times.startTime ?? startRange.startTime);
@@ -135,11 +142,11 @@ export default function DailyReport() {
   const total = rows.reduce((sum, row) => sum + row.total, 0);
 
   const incomesTotal = state.income
-    .filter((item) => isDateInRange(item.date, applied.startDate, applied.endDate))
+    .filter((item) => isDateInRange(item.date, applied.businessDate, applied.lastBusinessDate || applied.businessDate))
     .reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
   const expensesTotal = state.expense
-    .filter((item) => isDateInRange(item.date, applied.startDate, applied.endDate))
+    .filter((item) => isDateInRange(item.date, applied.businessDate, applied.lastBusinessDate || applied.businessDate))
     .reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
   const withdrawalsTotal = (state.cashWithdrawals || [])
@@ -155,7 +162,7 @@ export default function DailyReport() {
     .reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
   const firmPayments = state.purchaseInvoices
-    .filter((invoice) => isDateInRange(invoice.date, applied.startDate, applied.endDate))
+    .filter((invoice) => isDateInRange(invoice.date, applied.businessDate, applied.lastBusinessDate || applied.businessDate))
     .reduce((sum, invoice) => sum + Number(invoice.total || 0), 0);
 
   const productCost = filteredSales.reduce((sum, sale) => {
@@ -212,10 +219,11 @@ export default function DailyReport() {
 
   const applyFilters = () => {
     const startRange = getInclusiveReportRangeForBusinessDate(startBusinessDate, branchOpen, branchClose);
-    const endRange = getInclusiveReportRangeForBusinessDate(endBusinessDate, branchOpen, branchClose);
+    setCustom(true);
     setApplied({
       startDate: startRange.startDate,
-      endDate: endRange.endDate,
+      lastBusinessDate: endBusinessDate,
+      endDate: endTime<=startTime ? shiftDateISO(endBusinessDate,1) : endBusinessDate,
       startTime,
       endTime,
       businessDate: startBusinessDate,
@@ -297,7 +305,7 @@ export default function DailyReport() {
 
         <div className="report-filters">
           <p className="report-business-hint">
-            Şube iş saatları: {branchOpen} – {branchClose} (axşam satışları 23:59-dək daxildir)
+            Şube iş saatları: {branchOpen} – {branchClose} (Bakı vaxtı)
             {applied && (
               <>
                 {" "}
@@ -316,7 +324,7 @@ export default function DailyReport() {
             </label>
             <label className="report-pill">
               <span>Başlanğıc saatı</span>
-              <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+              <input type="time" value={startTime} onChange={(e) => {setCustom(true);setStartTime(e.target.value);}} />
             </label>
             <label className="report-pill">
               <span>İş günü (bitiş)</span>
@@ -328,7 +336,7 @@ export default function DailyReport() {
             </label>
             <label className="report-pill">
               <span>Bitiş saatı</span>
-              <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+              <input type="time" value={endTime} onChange={(e) => {setCustom(true);setEndTime(e.target.value);}} />
             </label>
           </div>
 

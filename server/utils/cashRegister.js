@@ -42,7 +42,7 @@ export function sumWithdrawalsInWindow(db, branchId, window, options = {}) {
 }
 
 export function computeCashRegisterBalance(db, branchId, window, options = {}) {
-  const windowOptions = { ignoreClose: options.ignoreClose ?? true };
+  const windowOptions = options;
   const cashSales = sumCashSalesInWindow(db, branchId, window, windowOptions);
   const expenses = sumExpensesForBusinessDate(db, branchId, window.businessDate);
   const withdrawals = sumWithdrawalsInWindow(db, branchId, window, windowOptions);

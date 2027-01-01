@@ -1,9 +1,10 @@
+import { useBusinessDay } from "../../hooks/useBusinessDay";
 import { allocatedLines, pricePerUnit } from "../../../shared/ledger.js";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useStore } from "../../store/StoreContext";
-import { formatMoney, todayISO } from "../../utils/format";
-import { isTimestampInReportRange } from "../../utils/businessHours";
+import { formatMoney } from "../../utils/format";
+import { shiftDateISO, isTimestampInReportRange } from "../../utils/businessHours";
 import "../../styles/product-report.css";
 
 function formatQty(value) {
@@ -20,16 +21,21 @@ function isSaleInRange(createdAt, startDate, endDate, startTime, endTime) {
 export default function ProductReport() {
   const navigate = useNavigate();
   const { state } = useStore();
-  const [startDate, setStartDate] = useState(todayISO());
-  const [endDate, setEndDate] = useState(todayISO());
-  const [startTime, setStartTime] = useState("00:00");
-  const [endTime, setEndTime] = useState("23:59");
-  const [applied, setApplied] = useState({
-    startDate: todayISO(),
-    endDate: todayISO(),
-    startTime: "00:00",
-    endTime: "23:59",
-  });
+  const day=useBusinessDay(state.branchSettings);
+  const [startDate,setStartDate]=useState(day.businessDate);
+  const [endDate,setEndDate]=useState(day.businessDate);
+  const [startTime,setStartTime]=useState(day.openTime);
+  const [endTime,setEndTime]=useState(day.closeTime);
+  const [custom,setCustom]=useState(false);
+  const [applied,setApplied]=useState({startDate,endDate:day.endDate,startTime,endTime});
+  useEffect(()=>{
+    if(custom) return;
+    setStartDate(day.businessDate);
+    setEndDate(day.businessDate);
+    setStartTime(day.openTime);
+    setEndTime(day.closeTime);
+    setApplied({startDate:day.businessDate,endDate:day.endDate,startTime:day.openTime,endTime:day.closeTime});
+  },[day,custom]);
 
   const productMetaMap = useMemo(() => {
     const map = {};
@@ -86,7 +92,8 @@ export default function ProductReport() {
   const totalProfit = rows.reduce((sum, row) => sum + row.profit, 0);
 
   const applyFilters = () => {
-    setApplied({ startDate, endDate, startTime, endTime });
+    setCustom(true);
+    setApplied({ startDate, endDate:endTime<=startTime?shiftDateISO(endDate,1):endDate, startTime, endTime });
   };
 
   return (

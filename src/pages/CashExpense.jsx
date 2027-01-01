@@ -1,3 +1,4 @@
+import { useBusinessDay } from "../hooks/useBusinessDay";
 import { useEffect, useState } from "react";
 import { useStore } from "../store/StoreContext";
 import { useAuth } from "../context/AuthContext";
@@ -12,6 +13,7 @@ import "../styles/report-mobile.css";
 export default function CashExpense() {
   const { state, addCashWithdrawal, updateCashWithdrawal } = useStore();
   const { activeStaffName, isStaffUser } = useAuth();
+  const day = useBusinessDay(state.branchSettings);
   const canEditExpense = !isStaffUser;
   const [balance, setBalance] = useState(null);
   const [form, setForm] = useState({ amount: "", reason: "", note: "" });
@@ -37,7 +39,7 @@ export default function CashExpense() {
 
   useEffect(() => {
     loadBalance();
-  }, [state.cashWithdrawals,state.expense,state.sales,state.customerPayments]);
+  }, [day,state.cashWithdrawals,state.expense,state.sales,state.customerPayments]);
 
   const withdrawals = state.cashWithdrawals || [];
 

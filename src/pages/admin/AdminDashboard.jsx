@@ -1,3 +1,4 @@
+import { useBranchRollover } from "../../hooks/useBusinessDay";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api/client";
@@ -15,12 +16,14 @@ export default function AdminDashboard() {
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  const load = () => {
     api
       .getAdminSummary()
       .then(setSummary)
       .catch((e) => setError(e.message));
-  }, []);
+  };
+  useBranchRollover(summary?.branches, load);
+  useEffect(load, []);
 
   const metrics = summary
     ? [

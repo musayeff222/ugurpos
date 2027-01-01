@@ -4,7 +4,7 @@ import { allocatedLines, validStock, validAmount } from "../../shared/ledger.js"
 import { loadSales } from "../db/index.js";
 import fs from "fs";
 import { cashTendered } from "../../shared/payments.js";
-import { sql as SQL } from "../db/dialect.js";
+import { businessDateSql, scheduledDaySql } from "../utils/businessDateSql.js";
 import { validateSaleLines, saleTotals } from "../utils/saleValidation.js";
 import { Router } from "express";
 import { getDb, getAllState, getSaleWithItems, uid, rowToProduct, rowToCustomer } from "../db/index.js";
@@ -21,9 +21,7 @@ import { listQrOrders, updateQrOrderStatus } from "../utils/qrOrderService.js";
 import { logActivity } from "../utils/activityLog.js";
 import {
   getActiveBusinessWindow,
-  getBranchBusinessHours,
-  getInclusiveReportRangeForBusinessDate,
-  isTimestampInReportRange,
+
   localDateISO,
 } from "../utils/businessHours.js";
 import { computeCashRegisterBalance } from "../utils/cashRegister.js";
@@ -158,16 +156,16 @@ router.get("/state", (req, res) => {
 router.get("/dashboard/summary", (req, res) => {
   const db = getDb();
   const { branchId } = req;
-  const today = localDateISO();
+  const today = getActiveBusinessWindow(req.businessHoursRow).businessDate;
   const month = today.slice(0, 7);
   const todaySales = db
     .prepare(
-      `SELECT COUNT(CASE WHEN payment_type!='refund' THEN 1 END) as c, COALESCE(SUM(total),0) as t FROM sales WHERE branch_id = ? AND ${SQL.date("created_at")}=?`
+      `SELECT COUNT(CASE WHEN payment_type!='refund' THEN 1 END) as c, COALESCE(SUM(total),0) as t FROM sales WHERE branch_id = ? AND ${scheduledDaySql(req.businessHoursRow)}=?`
     )
     .get(branchId, today);
   const monthSales = db
     .prepare(
-      `SELECT COUNT(CASE WHEN payment_type!='refund' THEN 1 END) as c, COALESCE(SUM(total),0) as t FROM sales WHERE branch_id = ? AND ${SQL.month("created_at")}=?`
+      `SELECT COUNT(CASE WHEN payment_type!='refund' THEN 1 END) as c, COALESCE(SUM(total),0) as t FROM sales WHERE branch_id = ? AND substr(${scheduledDaySql(req.businessHoursRow)},1,7)=?`
     )
     .get(branchId, month);
   const debt = db.prepare("SELECT COALESCE(SUM(debt),0) as t FROM customers WHERE branch_id = ?").get(branchId);
@@ -471,7 +469,7 @@ router.get("/sales", (req, res) => {
     params.push(req.query.customerId);
   }
   if (req.query.date) {
-    sql += ` AND ${SQL.date("created_at")} = ?`;
+    sql += ` AND ${businessDateSql(req.businessHoursRow)} = ?`;
     params.push(req.query.date);
   }
   sql += " ORDER BY created_at DESC";
@@ -734,7 +732,7 @@ router.get("/cash-withdrawals", (req, res) => {
   const staffId = req.query.staffId;
 
   const filtered = rows.filter((row) => {
-    const day = row.createdAt.slice(0, 10);
+    const day = getActiveBusinessWindow(req.businessHoursRow,row.createdAt).businessDate;
     if (from && day < from) return false;
     if (to && day > to) return false;
     if (staffId && row.staffId !== staffId) return false;
@@ -767,8 +765,10 @@ router.post("/cash-withdrawals", (req, res) => {
 
   const branch = db.prepare("SELECT * FROM branches WHERE id = ?").get(req.branchId);
   const id = uid("cw");
-  const now =
-    typeof req.body.createdAt === "string" && req.body.createdAt ? req.body.createdAt : new Date().toISOString();
+  const supplied = req.body.createdAt;
+  const instant = supplied ? new Date(supplied) : new Date();
+  if (!Number.isFinite(instant.getTime())) return res.status(400).json({error:"Tarix düzgün deyil"});
+  const now = instant.toISOString();
   let staffId = req.user?.staffId || null;
   let staffName =
     req.user?.loginType === "staff"
@@ -784,20 +784,23 @@ router.post("/cash-withdrawals", (req, res) => {
     }
   }
 
-  db.prepare(
-    `INSERT INTO cash_withdrawals (id, branch_id, staff_id, staff_name, amount, reason, note, created_at, client_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    id,
-    req.branchId,
-    staffId,
-    staffName,
-    amount,
-    reason,
-    note,
-    now,
-    clientId
-  );
+  db.transaction(() => {
+    db.prepare(
+      `INSERT INTO cash_withdrawals (id, branch_id, staff_id, staff_name, amount, reason, note, created_at, client_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      id,
+      req.branchId,
+      staffId,
+      staffName,
+      amount,
+      reason,
+      note,
+      now,
+      clientId
+    );
+    refreshClosedDays(db,req.branchId,now);
+  })();
 
   logActivity(db, {
     firmId: branch.firm_id,
@@ -834,24 +837,27 @@ router.patch("/cash-withdrawals/:id", (req, res) => {
       ? req.user.staffName || "Personal"
       : req.user?.branchName || req.user?.email || "Admin";
 
-  db.prepare("UPDATE cash_withdrawals SET amount = ?, reason = ?, note = ? WHERE id = ? AND branch_id = ?").run(
-    amount,
-    reason,
-    note,
-    req.params.id,
-    req.branchId
-  );
+  db.transaction(() => {
+    db.prepare("UPDATE cash_withdrawals SET amount = ?, reason = ?, note = ? WHERE id = ? AND branch_id = ?").run(
+      amount,
+      reason,
+      note,
+      req.params.id,
+      req.branchId
+    );
 
-  logActivity(db, {
-    firmId: branch.firm_id,
-    branchId: req.branchId,
-    branchName: branch.name,
-    type: "cash_withdrawal_edit",
-    title: `Kassadan xərc düzəldildi: ${amount.toFixed(2)}`,
-    detail: `${editorName} — ${reason}`,
-    refId: req.params.id,
-  });
+    logActivity(db, {
+      firmId: branch.firm_id,
+      branchId: req.branchId,
+      branchName: branch.name,
+      type: "cash_withdrawal_edit",
+      title: `Kassadan xərc düzəldildi: ${amount.toFixed(2)}`,
+      detail: `${editorName} — ${reason}`,
+      refId: req.params.id,
+    });
 
+    refreshClosedDays(db,req.branchId,existing.created_at);
+  })();
   res.json(rowToCashWithdrawal(db.prepare("SELECT * FROM cash_withdrawals WHERE id = ?").get(req.params.id)));
 });
 
@@ -1092,7 +1098,7 @@ router.post("/income", (req, res) => {
   const { title, amount, typeId, date } = req.body;
   getDb()
     .prepare("INSERT INTO income_entries (id, title, amount, type_id, date, branch_id) VALUES (?, ?, ?, ?, ?, ?)")
-    .run(id, title, Number(amount), typeId, date || localDateISO(), req.branchId);
+    .run(id, title, Number(amount), typeId, date || getActiveBusinessWindow(req.businessHoursRow).businessDate, req.branchId);
   res.status(201).json({ id, title, amount: Number(amount), typeId, date });
 });
 
@@ -1123,9 +1129,12 @@ router.post("/expense", (req, res) => {
     }
   }
   const id = uid("exp");
-  const entryDate = date || localDateISO();
-  db.prepare("INSERT INTO expense_entries (id, title, amount, type_id, date, branch_id, client_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .run(id, title, Number(amount), typeId, entryDate, req.branchId, clientId);
+  const entryDate = date || getActiveBusinessWindow(req.businessHoursRow).businessDate;
+  db.transaction(() => {
+    db.prepare("INSERT INTO expense_entries (id, title, amount, type_id, date, branch_id, client_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(id, title, Number(amount), typeId, entryDate, req.branchId, clientId);
+    refreshClosedDays(db,req.branchId,entryDate);
+  })();
   res.status(201).json({ id, title, amount: Number(amount), typeId, date: entryDate, clientId });
 });
 
@@ -1315,22 +1324,20 @@ router.post("/e-invoices", (req, res) => {
 router.get("/reports/daily", (req, res) => {
   const db = getDb();
   const branch = db.prepare("SELECT * FROM branches WHERE id = ?").get(req.branchId);
-  const { openTime, closeTime } = getBranchBusinessHours(branch);
   const date = req.query.date || getActiveBusinessWindow(branch).businessDate;
-  const range = getInclusiveReportRangeForBusinessDate(date, openTime, closeTime);
-  const sales = loadSales(db, `SELECT * FROM sales WHERE branch_id=? AND ${SQL.date("created_at")} BETWEEN ? AND ? ORDER BY created_at DESC`, req.branchId,range.startDate,range.endDate)
-    .filter(row=>isTimestampInReportRange(row.createdAt,range.startDate,range.endDate,range.startTime,range.endTime));
+  const sales = loadSales(db, `SELECT * FROM sales WHERE branch_id=? AND ${scheduledDaySql(branch)}=? ORDER BY created_at DESC`, req.branchId,date);
   res.json(sales);
 });
 
 router.get("/reports/historical", (req, res) => {
-  const from = req.query.from || `${localDateISO().slice(0, 8)}01`;
-  const to = req.query.to || localDateISO();
+  const today = getActiveBusinessWindow(req.businessHoursRow).businessDate;
+  const from = req.query.from || today.slice(0,8)+"01";
+  const to = req.query.to || today;
   const rows = getDb()
     .prepare(`
-      SELECT ${SQL.date("created_at")} as date, COUNT(CASE WHEN payment_type!='refund' THEN 1 END) as count, SUM(total) as total
-      FROM sales WHERE branch_id = ? AND ${SQL.date("created_at")} BETWEEN ? AND ?
-      GROUP BY ${SQL.date("created_at")} ORDER BY date DESC
+      SELECT ${businessDateSql(req.businessHoursRow)} as date, COUNT(CASE WHEN payment_type!='refund' THEN 1 END) as count, SUM(total) as total
+      FROM sales WHERE branch_id = ? AND ${businessDateSql(req.businessHoursRow)} BETWEEN ? AND ?
+      GROUP BY ${businessDateSql(req.businessHoursRow)} ORDER BY date DESC
     `)
     .all(req.branchId, from, to);
   res.json(rows.map((r) => ({ id: r.date, date: r.date, count: r.count, total: r.total })));

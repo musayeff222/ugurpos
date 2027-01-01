@@ -1,3 +1,4 @@
+import { branchDate } from "../utils/businessHours";
 import { useLocation } from "react-router-dom";
 import { stockRequirements } from "../offline/stock.js";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -221,7 +222,7 @@ export function StoreProvider({ children }) {
       addExpense: async (entry) => {
         if (!canCashExpense || state.staff?.find(row => row.id === activeStaffId)?.canCashExpense === false) throw new Error("Kassadan xərc icazəsi yoxdur");
         const clientId = entry.clientId || newClientId("exp");
-        const body = { ...entry, clientId, staffId: activeStaffId };
+        const body = { ...entry, date:entry.date || branchDate(state.branchSettings), clientId, staffId: activeStaffId };
         try {
           if (getToken() === OFFLINE_SESSION_TOKEN) throw Object.assign(new Error("offline session"), { offline: true });
           const created = await api.createExpense(body);

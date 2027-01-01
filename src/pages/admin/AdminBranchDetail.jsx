@@ -1,5 +1,6 @@
+import { useBusinessDay } from "../../hooks/useBusinessDay";
 import SaleEditor from "./SaleEditor";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { api } from "../../api/client";
@@ -33,14 +34,6 @@ const TABS = [
   { id: "settings", label: "Ayarlar" },
 ];
 
-function todayISO() {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
 export default function AdminBranchDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -48,8 +41,10 @@ export default function AdminBranchDetail() {
   const { enterBranchAsAdmin, enterStaffAsAdmin } = useAuth();
 
   const [tab, setTab] = useState("stock");
-  const [workspaceDate, setWorkspaceDate] = useState(todayISO);
+  const [selectedDate, setSelectedDate] = useState("");
   const [branch, setBranch] = useState(null);
+  const day = useBusinessDay(branch);
+  const workspaceDate = selectedDate || day.businessDate;
   const [workspace, setWorkspace] = useState(null);
   const [form, setForm] = useState({
     name: "",
@@ -94,27 +89,47 @@ export default function AdminBranchDetail() {
     });
   };
 
-  const loadWorkspace = async (date = workspaceDate) => {
+  const loadWorkspace = async (date = selectedDate) => {
     const data = await api.getAdminBranchWorkspace(id, { date });
     setWorkspace(data);
-    if (data?.date) setWorkspaceDate(data.date);
+
     setStockEdits({});
     setSalaryEdits({});
     setPasswordEdits({});
   };
 
   useEffect(() => {
-    Promise.all([loadBranch(), loadWorkspace(workspaceDate)]).catch((e) => setError(e.message));
+    setSelectedDate("");
+    setWorkspace(null);
+    loadBranch().catch((e) => setError(e.message));
   }, [id]);
 
-  const applyDateFilter = async (nextDate) => {
-    setWorkspaceDate(nextDate);
+  useEffect(() => {
+    if(branch?.id!==id) return;
+    let current=true;
+    api.getAdminBranchWorkspace(id,{date:selectedDate}).then(data=>{
+      if(current) setWorkspace(data);
+    }).catch(e=>{if(current) setError(e.message);});
+    return ()=>{current=false;};
+  },[id,branch?.id,selectedDate,day]);
+
+  const lastDay = useRef();
+  useEffect(() => {
+    if (branch?.id !== id) return;
+    const previous = lastDay.current;
+    lastDay.current = {id, day};
+    if (previous?.id !== id || previous.day === day) return;
+    let current = true;
+    api.getAdminBranch(id).then(data => {
+      if (current) setBranch(old => ({...old, stats:data.stats}));
+    }).catch(e => {if (current) setError(e.message);});
+    return () => { current = false; };
+  }, [id,branch?.id,day]);
+
+  const applyDateFilter = (date) => {
     setError("");
-    try {
-      await loadWorkspace(nextDate);
-    } catch (e) {
-      setError(e.message);
-    }
+    if (date===selectedDate) loadWorkspace(date).catch(e=>setError(e.message));
+    else setSelectedDate(date);
   };
 
   const openExpenseEdit = (row) => {
@@ -358,7 +373,7 @@ export default function AdminBranchDetail() {
     .reduce((sum, row) => sum + (Number(row.qty) || 0), 0);
   const isFranchise = branch?.kind === "franchise";
   const visibleTabs = isFranchise
-      ? TABS.filter((item) => ["stock", "cash", "staff", "settings"].includes(item.id))
+      ? TABS.filter((item) => ["stock", "sold", "cash", "expenses", "reports", "staff", "settings"].includes(item.id))
       : TABS;
   const currentTab = visibleTabs.some((item) => item.id === tab) ? tab : visibleTabs[0]?.id || "settings";
   const showDateFilter = ["sold", "cash", "expenses", "reports"].includes(currentTab);
@@ -370,13 +385,13 @@ export default function AdminBranchDetail() {
         <input
           type="date"
           value={workspaceDate}
-          onChange={(e) => applyDateFilter(e.target.value || todayISO())}
+          onChange={(e) => applyDateFilter(e.target.value)}
         />
       </label>
-      <button type="button" className="btn btn-default btn-sm" onClick={() => applyDateFilter(todayISO())}>
+      <button type="button" className="btn btn-default btn-sm" onClick={() => applyDateFilter("")}>
         Bu gün
       </button>
-      <button type="button" className="btn btn-primary btn-sm" onClick={() => applyDateFilter(workspaceDate)}>
+      <button type="button" className="btn btn-primary btn-sm" onClick={() => applyDateFilter(selectedDate)}>
         Filtrele
       </button>
     </div>
@@ -696,7 +711,7 @@ export default function AdminBranchDetail() {
                         <td data-label="Tarih">{formatDateTime(s.createdAt)}</td>
                         <td data-label="Fiş">
                           <strong>{s.code}</strong>
-                          <small>{s.itemCount} kalem</small>
+                          <small>{s.itemCount} kalem{s.outsideHours ? " · İş saatlarından kənar" : ""}</small>
                         </td>
                         <td data-label="Ödeme">{salePaymentLabel(s)}</td>
                         <td data-label="Personel">{s.staffName || "—"}</td>
@@ -1029,19 +1044,20 @@ export default function AdminBranchDetail() {
                   />
                 </label>
                 <div className="erp-field erp-field--full">
-                  <span>İş saatları</span>
+                  <span>İş saatları (Bakı vaxtı)</span>
                   <div className="erp-inline-row">
                     <input
                       type="time"
-                      value={form.businessOpenTime}
+                      aria-label="Açılış saatı" required value={form.businessOpenTime}
                       onChange={(e) => setForm({ ...form, businessOpenTime: e.target.value })}
                     />
                     <input
                       type="time"
-                      value={form.businessCloseTime}
+                      aria-label="Bağlanış saatı" required value={form.businessCloseTime}
                       onChange={(e) => setForm({ ...form, businessCloseTime: e.target.value })}
                     />
                   </div>
+                  <small>Kassa {form.businessCloseTime <= form.businessOpenTime ? "ertəsi gün " : ""}saat {form.businessCloseTime}-da bağlanır.</small>
                 </div>
               </div>
               <div className="form-actions">

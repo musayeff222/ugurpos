@@ -43,7 +43,9 @@ import { saveMenuLogo, deleteMenuLogo } from "../utils/menuLogo.js";
 import { normalizeMenuTheme } from "../utils/menuTheme.js";
 import { mergeMenuWebConfig, parseMenuWebConfig, serializeMenuWebConfig, applyWebImageUploads } from "../utils/menuWebConfig.js";
 import { listActivityLogs, rowToActivityLog } from "../utils/activityLog.js";
-import { localDateISO, normalizeTime } from "../utils/businessHours.js";
+import { refreshClosedDays } from "../utils/businessDayClose.js";
+import { businessDateSql, scheduledDaySql } from "../utils/businessDateSql.js";
+import { getActiveBusinessWindow, getBranchBusinessHours, getBusinessWindowForDate, isTimestampInWindow, normalizeTime } from "../utils/businessHours.js";
 import { sql as SQL } from "../db/dialect.js";
 import { listFirmPaymentMethods, rowToFirmPaymentMethod } from "../utils/firmPaymentMethods.js";
 import { staffWorkHoursMonth, staffWorkHoursToday } from "../utils/staffShifts.js";
@@ -59,16 +61,18 @@ function getBranchOr404(db, id, firmId) {
 }
 
 function branchStats(db, branchId) {
-  const today = localDateISO();
+  const hours = db.prepare("SELECT * FROM branches WHERE id=?").get(branchId);
+  const today = getActiveBusinessWindow(hours).businessDate;
+  const businessDay = scheduledDaySql(hours);
   const month = today.slice(0, 7);
   const todayRow = db
     .prepare(
-      `SELECT COUNT(CASE WHEN payment_type!='refund' THEN 1 END) as c, COALESCE(SUM(total),0) as t FROM sales WHERE branch_id = ? AND ${SQL.date("created_at")}=?`
+      `SELECT COUNT(CASE WHEN payment_type!='refund' THEN 1 END) as c, COALESCE(SUM(total),0) as t FROM sales WHERE branch_id = ? AND ${businessDay}=?`
     )
     .get(branchId, today);
   const monthRow = db
     .prepare(
-      `SELECT COUNT(CASE WHEN payment_type!='refund' THEN 1 END) as c, COALESCE(SUM(total),0) as t FROM sales WHERE branch_id = ? AND ${SQL.month("created_at")}=?`
+      `SELECT COUNT(CASE WHEN payment_type!='refund' THEN 1 END) as c, COALESCE(SUM(total),0) as t FROM sales WHERE branch_id = ? AND substr(${businessDay},1,7)=?`
     )
     .get(branchId, month);
   return {
@@ -182,7 +186,9 @@ router.get("/branches/:id", (req, res) => {
 });
 
 function staffSalesTotals(db, branchId, staff) {
-  const today = localDateISO();
+  const hours = db.prepare("SELECT * FROM branches WHERE id=?").get(branchId);
+  const today = getActiveBusinessWindow(hours).businessDate;
+  const businessDay = scheduledDaySql(hours);
   const month = today.slice(0, 7);
   const fullName = `${staff.name || ""} ${staff.surname || ""}`.trim();
   const names = [...new Set([fullName, staff.name].filter(Boolean))];
@@ -193,23 +199,23 @@ function staffSalesTotals(db, branchId, staff) {
   const todayRow = db
     .prepare(
       `SELECT COALESCE(SUM(total),0) as t, COUNT(*) as c FROM sales
-       WHERE branch_id = ? AND ${SQL.date("created_at")}=? AND payment_type != 'refund'
+       WHERE branch_id = ? AND ${businessDay}=? AND payment_type != 'refund'
          AND staff_name IN (${placeholders})`
     )
     .get(branchId, today, ...names);
   const monthRow = db
     .prepare(
       `SELECT COALESCE(SUM(total),0) as t, COUNT(*) as c FROM sales
-       WHERE branch_id = ? AND ${SQL.month("created_at")}=? AND payment_type != 'refund'
+       WHERE branch_id = ? AND substr(${businessDay},1,7)=? AND payment_type != 'refund'
          AND staff_name IN (${placeholders})`
     )
     .get(branchId, month, ...names);
   const dayRows = db
     .prepare(
-      `SELECT ${SQL.date("created_at")} as day, COALESCE(SUM(total),0) as t FROM sales
-       WHERE branch_id = ? AND ${SQL.month("created_at")}=? AND payment_type != 'refund'
+      `SELECT ${businessDay} as day, COALESCE(SUM(total),0) as t FROM sales
+       WHERE branch_id = ? AND substr(${businessDay},1,7)=? AND payment_type != 'refund'
          AND staff_name IN (${placeholders})
-       GROUP BY ${SQL.date("created_at")}`
+       GROUP BY ${businessDay}`
     )
     .all(branchId, month, ...names);
   const todayTotal = Number(todayRow?.t || 0);
@@ -223,10 +229,10 @@ function staffSalesTotals(db, branchId, staff) {
   };
 }
 
-function parseWorkspaceDate(value) {
+function parseWorkspaceDate(value, branch) {
   const raw = String(value || "").trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
-  return localDateISO();
+  return getActiveBusinessWindow(branch).businessDate;
 }
 
 router.get("/branches/:id/workspace", (req, res) => {
@@ -239,8 +245,8 @@ router.get("/branches/:id/workspace", (req, res) => {
   } catch {
     /* kataloq düzəlişi şöbə səhifəsini dayandırmasın */
   }
-  const date = parseWorkspaceDate(req.query.date);
-  const dayExpr = SQL.date("created_at");
+  const date = parseWorkspaceDate(req.query.date, branch);
+  const dayExpr = scheduledDaySql(branch);
 
 
   const products = db
@@ -263,8 +269,11 @@ router.get("/branches/:id/workspace", (req, res) => {
       firmProductId: p.firm_product_id || null,
     }));
 
-  const daySales = loadSales(db,`SELECT * FROM sales WHERE branch_id=? AND ${dayExpr}=? ORDER BY created_at DESC`,branch.id,date);
-  const sales = daySales.slice(0,200).map(sale=>({...sale,revision:saleRevision(sale),itemCount:sale.items.length}));
+  const receipts = loadSales(db,`SELECT * FROM sales WHERE branch_id=? AND ${businessDateSql(branch)}=? ORDER BY created_at DESC`,branch.id,date);
+  const {openTime,closeTime}=getBranchBusinessHours(branch);
+  const window=getBusinessWindowForDate(date,openTime,closeTime);
+  const daySales=receipts.filter(s=>isTimestampInWindow(s.createdAt,window));
+  const sales = receipts.slice(0,200).map(sale=>({...sale,outsideHours:!isTimestampInWindow(sale.createdAt,window),revision:saleRevision(sale),itemCount:sale.items.length}));
 
   const withdrawals = db
     .prepare(
@@ -969,20 +978,15 @@ function rowToBusinessDayReport(row) {
 router.get("/cash-withdrawals", (req, res) => {
   const db = getDb();
   const { branchId, from, to, staffId } = req.query;
-  let rows = db.prepare("SELECT * FROM cash_withdrawals ORDER BY created_at DESC").all();
-
-  const branchIds = db
-    .prepare("SELECT id, kind FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND firm_id = ?")
-    .all(req.user.firmId)
-    .filter((b) => !isFranchiseBranch(b))
-    .map((b) => b.id);
-  rows = rows.filter((row) => branchIds.includes(row.branch_id));
-
-  if (branchId) rows = rows.filter((row) => row.branch_id === branchId);
-  if (staffId) rows = rows.filter((row) => row.staff_id === staffId);
-  if (from) rows = rows.filter((row) => row.created_at.slice(0, 10) >= from);
-  if (to) rows = rows.filter((row) => row.created_at.slice(0, 10) <= to);
-
+  const branches = db.prepare("SELECT * FROM branches WHERE firm_id=? AND COALESCE(kind,'sales') IN ('sales','franchise')").all(req.user.firmId);
+  const scope = new Map(branches.map(b=>[b.id,b]));
+  const rows = db.prepare("SELECT w.* FROM cash_withdrawals w JOIN branches b ON b.id=w.branch_id WHERE b.firm_id=? ORDER BY w.created_at DESC").all(req.user.firmId)
+    .filter(row=>{
+      const branch = scope.get(row.branch_id);
+      if (!branch || (branchId && row.branch_id!==branchId) || (staffId && row.staff_id!==staffId)) return false;
+      const day = getActiveBusinessWindow(branch,row.created_at).businessDate;
+      return (!from || day>=from) && (!to || day<=to);
+    });
   res.json(rows.map(rowToCashWithdrawal));
 });
 
@@ -1001,13 +1005,16 @@ router.patch("/cash-withdrawals/:id", (req, res) => {
   if (!amount || amount <= 0) return res.status(400).json({ error: "Geçerli məbləğ girin" });
   if (!reason) return res.status(400).json({ error: "Xərc səbəbi zəruridir" });
 
-  db.prepare("UPDATE cash_withdrawals SET amount = ?, reason = ?, note = ? WHERE id = ?").run(
-    amount,
-    reason,
-    note,
-    req.params.id
-  );
+  db.transaction(() => {
+    db.prepare("UPDATE cash_withdrawals SET amount = ?, reason = ?, note = ? WHERE id = ?").run(
+      amount,
+      reason,
+      note,
+      req.params.id
+    );
 
+    refreshClosedDays(db,branch.id,existing.created_at);
+  })();
   res.json(rowToCashWithdrawal(db.prepare("SELECT * FROM cash_withdrawals WHERE id = ?").get(req.params.id)));
 });
 
@@ -1019,7 +1026,10 @@ router.delete("/cash-withdrawals/:id", (req, res) => {
   const branch = db.prepare("SELECT * FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND id = ? AND firm_id = ?").get(existing.branch_id, req.user.firmId);
   if (!branch) return res.status(404).json({ error: "Xərc tapılmadı" });
 
-  db.prepare("DELETE FROM cash_withdrawals WHERE id = ?").run(req.params.id);
+  db.transaction(() => {
+    db.prepare("DELETE FROM cash_withdrawals WHERE id = ?").run(req.params.id);
+    refreshClosedDays(db,branch.id,existing.created_at);
+  })();
   res.json({ ok: true, id: req.params.id });
 });
 
@@ -1031,7 +1041,6 @@ router.get("/business-day-reports", (req, res) => {
   const branchIds = db
     .prepare("SELECT id, kind FROM branches WHERE COALESCE(kind, 'sales') IN ('sales', 'franchise') AND firm_id = ?")
     .all(req.user.firmId)
-    .filter((b) => !isFranchiseBranch(b))
     .map((b) => b.id);
   rows = rows.filter((row) => branchIds.includes(row.branch_id));
 

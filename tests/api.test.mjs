@@ -495,6 +495,37 @@ for(const kind of ["sales","franchise"]) test(kind+" checkout tracks missing rec
   assert.ok(stocks()[0].firm_product_id);
 });
 
+test("overnight branch ledgers close exactly once at 02:00 Baku across New Year",async()=>{
+  const {runBusinessDaySchedulerTick}=await import("../server/utils/businessDayScheduler.js");
+  for(const kind of ["sales","franchise"]){
+    const email=kind+"-clock@example.com";
+    const id=(await post("/admin/branches",{kind,email,password,name:kind+" clock"})).data.id;
+    const token=(await request("/auth/branch-login",{body:{email,password}})).data.token;
+    assert.ok(token);
+    db.prepare("UPDATE branches SET business_open_time=?,business_close_time=? WHERE id=?").run("09:00","02:00",id);
+    const day="2023-12-31";
+    for(const [time,paymentType] of [["19:59:59","cash"],["20:00:00","pos"],["21:59:59","cash"],["22:00:00","cash"]]){
+      const res=await request("/sales",{token,body:{items:[{qty:1,price:8}],paymentType,paidAmount:8,createdAt:day+"T"+time+".000Z"}});
+      assert.equal(res.status,201,JSON.stringify(res.data));
+    }
+    const withdrawal=await request("/cash-withdrawals",{token,body:{amount:3,reason:"test",createdAt:day+"T20:30:00.000Z"}});
+    assert.equal(withdrawal.status,201,JSON.stringify(withdrawal.data));
+    const {report,sales}=(await request("/admin/branches/"+id+"/workspace?date="+day,{token:admin})).data;
+    assert.equal(sales.length,3);
+    assert.deepEqual([report.cash.total,report.pos.total,report.withdrawalTotal],[16,8,3]);
+    assert.equal((await request("/reports/daily?date="+day,{token})).data.length,3);
+    const history=(await request("/reports/historical?from="+day+"&to="+day,{token})).data;
+    assert.equal(Number(history[0].total),24);
+    const closed=()=>db.prepare("SELECT * FROM business_day_reports WHERE branch_id=? AND business_date=?").all(id,day);
+    runBusinessDaySchedulerTick(new Date(day+"T21:59:59Z"));
+    assert.equal(closed().length,0);
+    for(let i=0;i<2;i++)runBusinessDaySchedulerTick(new Date(day+"T22:00:00Z"));
+    assert.equal(closed().length,1);
+    assert.equal(Number(closed()[0].closing_cash),13);
+    assert.equal(JSON.parse(closed()[0].stats_json).posTotal,8);
+  }
+});
+
 test("admin reset needs independent approval, correct device, account and single unexpired use",async()=>{
   const url="/auth/admin-recovery/";
   const headers={"X-Ugur-Recovery":"1"};

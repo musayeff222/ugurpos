@@ -1,8 +1,9 @@
+import { useBusinessDay } from "../hooks/useBusinessDay";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useStore } from "../store/StoreContext";
 import { formatDateTime, formatMoney } from "../utils/format";
-import { getActiveBusinessWindow, isTimestampInWindow, toLocalDateKey } from "../utils/businessHours";
+import { getActiveBusinessWindow, isTimestampInWindow } from "../utils/businessHours";
 import "../styles/report-mobile.css";
 
 function StatCard({ iconClass, badge, badgeVariant, title, value, help }) {
@@ -48,23 +49,19 @@ function paymentLabel(type, sale) {
 
 export default function Dashboard() {
   const { state } = useStore();
-  const businessWindow = useMemo(
-    () =>
-      getActiveBusinessWindow(
-        state.branchSettings?.businessOpenTime || "08:00",
-        state.branchSettings?.businessCloseTime || "17:00"
-      ),
-    [state.branchSettings]
-  );
+  const businessWindow = useBusinessDay(state.branchSettings);
   const monthPrefix = businessWindow.businessDate.slice(0, 7);
 
   const stats = useMemo(() => {
     const todaySales = state.sales.filter(
       (s) =>
-        isTimestampInWindow(s.createdAt, businessWindow, { ignoreClose: true })
+        isTimestampInWindow(s.createdAt, businessWindow)
     );
     const monthSales = state.sales.filter(
-      (s) => toLocalDateKey(s.createdAt).slice(0, 7) === monthPrefix
+      (s) => {
+        const window = getActiveBusinessWindow(businessWindow.openTime,businessWindow.closeTime,s.createdAt);
+        return window.businessDate.startsWith(monthPrefix) && isTimestampInWindow(s.createdAt,window);
+      }
     );
     const sum = (list) => list.reduce((acc, s) => acc + (s.total || 0), 0);
     return {

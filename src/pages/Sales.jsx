@@ -1,3 +1,5 @@
+import { isTimestampInWindow } from "../utils/businessHours";
+import { useBusinessDay } from "../hooks/useBusinessDay";
 import { estimateLocalBalance } from "../offline/balance";
 import { cashTendered, resolvePaymentAmounts } from "../../shared/payments.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -124,15 +126,16 @@ export default function Sales() {
   const showCashExpense =
     !isStaffUser || !!(staffRecord?.canCashExpense ?? canCashExpense);
   const cashierName = activeStaffName || user?.staffName || "Kasiyer";
-  const shiftStartedAt = user?.shiftStartedAt || new Date().toISOString().slice(0, 10);
+  const day = useBusinessDay(state.branchSettings);
+  const shiftStartedAt = user?.shiftStartedAt || day.start+"+04:00";
   const shiftSales = useMemo(
     () =>
       state.sales.filter(
         (sale) =>
           sale.staffName === cashierName &&
-          (!shiftStartedAt || sale.createdAt >= shiftStartedAt)
+          isTimestampInWindow(sale.createdAt,day) && saleTime(sale.createdAt)>=saleTime(shiftStartedAt)
       ),
-    [cashierName, shiftStartedAt, state.sales]
+    [cashierName, shiftStartedAt, state.sales, day]
   );
   const paidShiftSales = useMemo(
     () => shiftSales.filter((sale) => sale.paymentType !== "refund"),
@@ -140,8 +143,8 @@ export default function Sales() {
   );
   const shiftWindowSales = useMemo(
     () =>
-      state.sales.filter((sale) => !shiftStartedAt || sale.createdAt >= shiftStartedAt),
-    [shiftStartedAt, state.sales]
+      state.sales.filter((sale) => isTimestampInWindow(sale.createdAt,day) && saleTime(sale.createdAt)>=saleTime(shiftStartedAt)),
+    [shiftStartedAt, state.sales, day]
   );
   const shiftGrams = useMemo(
     () => shiftGramBalances(state.products, shiftWindowSales),
@@ -150,7 +153,7 @@ export default function Sales() {
   const shiftSummary = useMemo(() => {
     const shiftWithdrawals = (state.cashWithdrawals || []).filter(
       (row) =>
-        row.staffName === cashierName && (!shiftStartedAt || row.createdAt >= shiftStartedAt)
+        row.staffName === cashierName && isTimestampInWindow(row.createdAt,day) && saleTime(row.createdAt)>=saleTime(shiftStartedAt)
     );
     const withdrawalsTotal = shiftWithdrawals.reduce((sum, row) => sum + Number(row.amount || 0), 0);
     let cash = 0;
@@ -177,17 +180,17 @@ export default function Sales() {
       cashRegister: cash - withdrawalsTotal,
       withdrawals: shiftWithdrawals,
     };
-  }, [paidShiftSales, shiftGrams, state.cashWithdrawals, cashierName, shiftStartedAt]);
+  }, [paidShiftSales, shiftGrams, state.cashWithdrawals, cashierName, shiftStartedAt, day]);
   const recentSales = useMemo(() => {
     const pool = [...paidShiftSales];
-    if (lastSale && lastSale.paymentType !== "refund" && !pool.some((sale) => sale.id === lastSale.id)) {
+    if (lastSale && isTimestampInWindow(lastSale.createdAt,day) && lastSale.paymentType !== "refund" && !pool.some((sale) => sale.id === lastSale.id)) {
       pool.push(lastSale);
     }
     return pool
       .map((sale) => ({ sale, left: LAST_SALE_EDIT_MS - (now.getTime() - saleTime(sale.createdAt)) }))
       .filter((row) => row.left > 0)
       .sort((a, b) => saleTime(b.sale.createdAt) - saleTime(a.sale.createdAt));
-  }, [paidShiftSales, lastSale, now]);
+  }, [paidShiftSales, lastSale, now, day]);
   const change = Math.max(0, (Number(paid) || 0) - total);
   const itemCount = cart.reduce((s, i) => s + i.qty, 0);
   const money = (value) => formatMoney(value, "az");
@@ -204,7 +207,7 @@ export default function Sales() {
 
   useEffect(() => {
     loadCashRegisterBalance();
-  }, [loadCashRegisterBalance, state.sales, state.cashWithdrawals, state.expense]);
+  }, [day, loadCashRegisterBalance, state.sales, state.cashWithdrawals, state.expense]);
 
   useEffect(() => {
     if (!terminalMenuOpen) return undefined;

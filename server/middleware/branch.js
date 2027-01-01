@@ -16,6 +16,7 @@ export function branchMiddleware(req, res, next) {
     return res.status(403).json({ error: "Geçersiz şube" });
   }
 
+  req.businessHoursRow = branch;
   req.branchId = branchId;
   req.branchName = branch.name;
   req.allowNegativeStock = Number(branch.allow_negative_stock) === 1;

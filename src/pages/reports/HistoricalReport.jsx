@@ -1,27 +1,31 @@
+import { useBusinessDay } from "../../hooks/useBusinessDay";
 import { useMemo, useState } from "react";
 import { useStore } from "../../store/StoreContext";
 import DataTable from "../../components/ui/DataTable";
 import PageHeader from "../../components/ui/PageHeader";
-import { downloadCsv, formatMoney, todayISO } from "../../utils/format";
-import { toLocalDateKey } from "../../utils/businessHours";
+import { downloadCsv, formatMoney } from "../../utils/format";
+import { branchDate } from "../../utils/businessHours";
 
 export default function HistoricalReport() {
   const { state } = useStore();
-  const [from, setFrom] = useState(todayISO().slice(0, 8) + "01");
-  const [to, setTo] = useState(todayISO());
+  const day=useBusinessDay(state.branchSettings);
+  const [first,setFrom]=useState("");
+  const [last,setTo]=useState("");
+  const from=first || day.businessDate.slice(0,8)+"01";
+  const to=last || day.businessDate;
 
   const rows = useMemo(() => {
     const map = {};
     state.sales
       .forEach((s) => {
-        const day = toLocalDateKey(s.createdAt);
+        const day = branchDate(state.branchSettings,s.createdAt);
         if (!day || day < from || day > to) return;
         if (!map[day]) map[day] = { id: day, date: day, count: 0, total: 0 };
         if(s.paymentType!=="refund") map[day].count += 1;
         map[day].total += s.total;
       });
     return Object.values(map).sort((a, b) => b.date.localeCompare(a.date));
-  }, [state.sales, from, to]);
+  }, [state.sales, from, to,day]);
 
   const exportCsv = () => {
     downloadCsv("tarihsel-rapor.csv", [

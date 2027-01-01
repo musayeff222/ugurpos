@@ -1,3 +1,4 @@
+import { useBranchRollover } from "../../hooks/useBusinessDay";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
@@ -18,12 +19,14 @@ export default function AdminBranches({ kind = "sales" }) {
     setDraft(q);
   }, [q]);
 
-  useEffect(() => {
+  const load = () => {
     api
       .getAdminBranches()
       .then(setBranches)
       .catch((e) => setError(e.message));
-  }, []);
+  };
+  useBranchRollover(branches, load);
+  useEffect(load, []);
 
   const scoped = useMemo(
     () =>

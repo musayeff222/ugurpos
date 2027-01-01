@@ -1,4 +1,4 @@
-import { localDateISO, getBranchBusinessHours, getBusinessWindowForDate, isTimestampInWindow } from "./businessHours.js";
+import { parseLocalTimestamp, shiftDateISO, getBranchBusinessHours, getBusinessWindowForDate, isTimestampInWindow } from "./businessHours.js";
 import { computeCashRegisterBalance,windowBounds } from "./cashRegister.js";
 import { getSalePaymentParts, groupOtherPaymentTotals } from "./salePayments.js";
 import { uid } from "../db/index.js";
@@ -56,10 +56,10 @@ function calculate(db,branchId,window) {
 }
 
 export function refreshClosedDays(db,branchId,timestamp) {
-  const date=new Date(timestamp);
-  const day=localDateISO(date);
-  date.setDate(date.getDate()-1);
-  const reports=db.prepare("SELECT * FROM business_day_reports WHERE branch_id=? AND business_date IN (?,?)"+(db.dialect==="mysql"?" FOR UPDATE":"")).all(branchId,day,localDateISO(date));
+  const day=parseLocalTimestamp(timestamp)?.date;
+  if(!day) return;
+  const reports=db.prepare("SELECT * FROM business_day_reports WHERE branch_id=? AND business_date IN (?,?,?)"+(db.dialect==="mysql"?" FOR UPDATE":""))
+    .all(branchId,day,shiftDateISO(day,-1),shiftDateISO(day,1));
   for(const report of reports){
     const window=getBusinessWindowForDate(report.business_date,report.open_time,report.close_time);
     if(timestamp.length===10 ? day!==report.business_date : !isTimestampInWindow(timestamp,window)) continue;

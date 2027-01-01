@@ -1,17 +1,19 @@
+import { useBusinessDay } from "../hooks/useBusinessDay";
 import { useState } from "react";
 import { useStore } from "../store/StoreContext";
 import DataTable from "../components/ui/DataTable";
 import PageHeader from "../components/ui/PageHeader";
-import { formatMoney, todayISO } from "../utils/format";
+import { formatMoney } from "../utils/format";
 import { runAsync } from "../utils/runAsync";
 
 function FinancePage({ title, type }) {
   const store = useStore();
+  const day = useBusinessDay(store.state.branchSettings);
   const isIncome = type === "income";
   const list = isIncome ? store.state.income : store.state.expense;
   const types = isIncome ? store.state.incomeTypes : store.state.expenseTypes;
   const addFn = isIncome ? store.addIncome : store.addExpense;
-  const [form, setForm] = useState({ title: "", amount: "", typeId: types[0]?.id || "", date: todayISO() });
+  const [form, setForm] = useState({ title: "", amount: "", typeId: types[0]?.id || "", date: "" });
   const [message, setMessage] = useState("");
 
   return (
@@ -29,11 +31,11 @@ function FinancePage({ title, type }) {
                 title: form.title,
                 amount: form.amount,
                 typeId: form.typeId,
-                date: form.date,
+                date: form.date || day.businessDate,
               }),
             setMessage
           );
-          if (ok) setForm({ title: "", amount: "", typeId: types[0]?.id || "", date: todayISO() });
+          if (ok) setForm({ title: "", amount: "", typeId: types[0]?.id || "", date: "" });
         }}
       >
         <input placeholder="Açıklama" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
@@ -45,7 +47,7 @@ function FinancePage({ title, type }) {
             </option>
           ))}
         </select>
-        <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+        <input type="date" value={form.date || day.businessDate} onChange={(e) => setForm({ ...form, date: e.target.value })} />
         <button type="submit" className="btn btn-success">
           Kaydet
         </button>

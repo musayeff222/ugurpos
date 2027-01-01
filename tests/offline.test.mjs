@@ -109,3 +109,27 @@ test("offline missing recipe ingredients keep a single negative balance",async()
   assert.equal(state.products[1].stock,-75);
   assert.equal(mergeQueueIntoState(state,"missing").products[1].stock,-75);
 });
+
+test("offline balance follows the Baku closing minute independent of device time zone",async()=>{
+  const {estimateLocalBalance}=await import("../src/offline/balance.js");
+  const state={branchSettings:{businessOpenTime:"09:00",businessCloseTime:"02:30"},
+    sales:[{paymentType:"cash",total:12,createdAt:"2026-12-31T20:01:00Z"}],
+    cashWithdrawals:[{amount:2,createdAt:"2027-01-01 01:30:00"}]};
+  const before=estimateLocalBalance(state,new Date("2026-12-31T22:29:59Z"));
+  assert.equal(before.window.businessDate,"2026-12-31");
+  assert.equal(before.balance,10);
+  const after=estimateLocalBalance(state,new Date("2026-12-31T22:30:00Z"));
+  assert.equal(after.window.businessDate,"2027-01-01");
+  assert.equal(after.balance,0);
+});
+
+test("multi-day shifts skip the closed gap and support a midnight closing or 24 hours",async()=>{
+  const {isTimestampInReportRange,businessDateAt}=await import("../shared/businessClock.js");
+  const included=t=>isTimestampInReportRange("2027-01-02 "+t,"2027-01-01","2027-01-03","09:00","02:00");
+  assert.equal(included("01:59"),true);
+  assert.equal(included("02:00"),false);
+  assert.equal(included("09:00"),true);
+  assert.equal(businessDateAt("2027-01-02 00:00","09:00","00:00"),"2027-01-02");
+  assert.equal(businessDateAt("2027-01-02 08:59","09:00","09:00"),"2027-01-01");
+  assert.equal(businessDateAt("2027-01-02 09:00","09:00","09:00"),"2027-01-02");
+});

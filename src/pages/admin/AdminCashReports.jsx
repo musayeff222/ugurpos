@@ -1,10 +1,11 @@
+import { useBranchRollover } from "../../hooks/useBusinessDay";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
 import DataTable from "../../components/ui/DataTable";
 import Modal from "../../components/ui/Modal";
 import { formatDateTime, formatMoney, todayISO } from "../../utils/format";
 import { getBranchLabel } from "../../utils/branchDisplay";
-import { isFranchiseKind } from "../../utils/adminPaths";
+import { branchDate } from "../../utils/businessHours";
 
 export default function AdminCashReports() {
   const [branches, setBranches] = useState([]);
@@ -26,12 +27,19 @@ export default function AdminCashReports() {
     setLoading(true);
     setError("");
     try {
-      const branchList = (await api.getAdminBranches()).filter((b) => !isFranchiseKind(b));
+      const branchList = await api.getAdminBranches();
       setBranches(branchList);
       const params = {};
+      if (!branches.length && branchList.length) {
+        const days = branchList.map(branch => branchDate(branch)).sort();
+        const from = days[0].slice(0,8)+"01";
+        const to = days[days.length-1];
+        setFilters(current => ({ ...current, from, to }));
+        Object.assign(params,{from,to});
+      }
       if (filters.branchId) params.branchId = filters.branchId;
-      if (filters.from) params.from = filters.from;
-      if (filters.to) params.to = filters.to;
+      if (!params.from && filters.from) params.from = filters.from;
+      if (!params.to && filters.to) params.to = filters.to;
       if (filters.staffId) params.staffId = filters.staffId;
       const [w, d] = await Promise.all([
         api.getAdminCashWithdrawals(params),
@@ -46,6 +54,7 @@ export default function AdminCashReports() {
     }
   };
 
+  useBranchRollover(branches, load);
   useEffect(() => {
     load();
   }, []);
@@ -115,7 +124,11 @@ export default function AdminCashReports() {
       <div className="erp-panel erp-filters">
         <select
           value={filters.branchId}
-          onChange={(e) => setFilters({ ...filters, branchId: e.target.value })}
+          onChange={(e) => {
+            const branchId=e.target.value;
+            const day=branchId ? branchDate(branches.find(b=>b.id===branchId)) : todayISO();
+            setFilters({ ...filters, branchId,from:day.slice(0,8)+"01",to:day });
+          }}
         >
           <option value="">Tüm şubeler</option>
           {branches.map((b) => (
